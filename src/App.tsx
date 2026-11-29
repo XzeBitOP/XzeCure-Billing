@@ -4,8 +4,14 @@ import { auth } from "./firebase";
 import { isAllowedStaffEmail } from "./auth";
 import LoginScreen from "./LoginScreen";
 import BillingApp from "./BillingApp";
+import Consultation from "./Consultation";
 
-export default function App() {
+function isPrescriptionPath() {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  return path.toLowerCase() === "/dr";
+}
+
+function BillingGate() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -33,4 +39,10 @@ export default function App() {
 
   if (!user) return <LoginScreen />;
   return <BillingApp user={user} />;
+}
+
+export default function App() {
+  // /dr is a public staff tool for now; billing keeps its Firebase gate.
+  if (isPrescriptionPath()) return <Consultation />;
+  return <BillingGate />;
 }
