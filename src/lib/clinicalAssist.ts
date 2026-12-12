@@ -2,11 +2,13 @@ import type { PrescriptionData } from '../components/emr/types';
 
 export type ExamSystem = 'general' | 'cvs' | 'rs' | 'cns' | 'abdomen' | 'local';
 export type AssistMode = 'full' | 'polish';
+export type InvestigationCategory = 'Blood' | 'Imaging' | 'ECG/Other';
 
 export type AssistResult = {
   refined_complaints: string;
   suggested_diagnoses: Array<{ name: string; rationale: string }>;
   suggested_examinations: Array<{ name: string; detail: string; system: ExamSystem }>;
+  suggested_investigations: Array<{ name: string; category: InvestigationCategory; rationale: string }>;
   red_flags: string[];
 };
 

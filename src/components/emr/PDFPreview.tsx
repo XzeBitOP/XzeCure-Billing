@@ -10,7 +10,7 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
       <div className="flex justify-between items-start gap-6 border-b-2 border-blue-800 pb-3 mb-3 pt-6 px-8">
         <div className="flex items-center gap-4 min-w-0">
           {isXzeCure && data.organization.logoUrl && (
-            <img src={data.organization.logoUrl} alt="Logo" className="h-14 w-auto max-w-[150px] shrink-0 object-contain" />
+            <img src={data.organization.logoUrl} alt="Logo" className="h-[72px] w-auto max-w-[110px] shrink-0 object-contain" />
           )}
           <div className="min-w-0">
             <h1 className={`font-black text-blue-900 tracking-tight ${!isXzeCure ? 'text-4xl' : 'text-3xl'}`}>{data.organization.name || 'Clinical Record'}</h1>
@@ -247,7 +247,7 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
       {isXzeCure ? (
         <div className="mt-auto border-t-2 border-blue-800 p-4 text-center text-xs text-gray-700 bg-gray-50 flex flex-col items-center">
           {data.organization.logoUrl && (
-            <img src={data.organization.logoUrl} alt="Footer Logo" className="h-8 object-contain mb-2" />
+            <img src={data.organization.logoUrl} alt="Footer Logo" className={`${isXzeCure ? 'h-11' : 'h-8'} w-auto object-contain mb-1.5`} />
           )}
           <p className="font-bold text-gray-800">{data.organization.name}</p>
           <p>

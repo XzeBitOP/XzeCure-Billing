@@ -31,6 +31,17 @@ const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX = 30;
 
 const EXAM_SYSTEMS = ['general', 'cvs', 'rs', 'cns', 'abdomen', 'local'] as const;
+const INVESTIGATION_CATEGORIES = ['Blood', 'Imaging', 'ECG/Other'] as const;
+type InvestigationCategory = (typeof INVESTIGATION_CATEGORIES)[number];
+
+/** Map free-form model categories onto the three pills the panel shows. */
+function investigationCategory(raw: unknown, name: string): InvestigationCategory {
+  const c = String(raw || '').toLowerCase();
+  const n = name.toLowerCase();
+  if (/imag|radio|x-?ray|ct|mri|ultra|usg|doppler|echo|scan/.test(c) || /x-?ray|\bct\b|mri|ultra|usg|doppler|echo|scan/.test(n)) return 'Imaging';
+  if (/ecg|ekg|other|urine|abg|pft|culture/.test(c) || /\becg\b|\bekg\b|urine|\babg\b|blood gas|spirometr|nerve conduction|\bncs\b|\bpft\b/.test(n)) return 'ECG/Other';
+  return 'Blood';
+}
 type ExamSystem = (typeof EXAM_SYSTEMS)[number];
 
 export type AssistMode = 'full' | 'polish';
@@ -51,6 +62,7 @@ export type AssistResult = {
   refined_complaints: string;
   suggested_diagnoses: Array<{ name: string; rationale: string }>;
   suggested_examinations: Array<{ name: string; detail: string; system: ExamSystem }>;
+  suggested_investigations: Array<{ name: string; category: InvestigationCategory; rationale: string }>;
   red_flags: string[];
 };
 
@@ -136,9 +148,11 @@ Tasks:
 1. "refined_complaints": rewrite the doctor's brief complaints into clear, proper clinical wording. Keep every complaint and duration; add nothing new. Prefer one short line per complaint with its duration.
 2. "suggested_diagnoses": 3 to 5 differential diagnoses worth considering, most likely first. Each has "name" and a one-line "rationale" tied to the given complaints and vitals.
 3. "suggested_examinations": 4 to 6 focused physical examinations or bedside checks to do. Each has "name" (short, e.g. "Neck stiffness / Kernig's sign"), "detail" (one short line on what to look for), and "system" which must be one of: "general", "cvs", "rs", "cns", "abdomen", "local".
-4. "red_flags": 2 to 5 short red flags to screen for that would need urgent escalation.
+4. "suggested_investigations": 4 to 6 targeted blood tests, ECG, or imaging studies to consider, most useful first. Each has "name" (short, e.g. "Serum potassium", "ECG", "Chest X-ray"), "category" which must be one of: "Blood", "Imaging", "ECG/Other", and a one-line "rationale" tied to the differentials.
+5. "red_flags": 2 to 5 short red flags to screen for that would need urgent escalation.
+Think broadly but stay relevant: include common causes and important can't-miss causes for the patient's age, sex, complaints and vitals (for example neurological, metabolic/electrolyte, cardiac, respiratory, endocrine, toxic, infectious or vascular causes where they fit). Do not list unrelated conditions.
 JSON shape:
-{"refined_complaints":"string","suggested_diagnoses":[{"name":"string","rationale":"string"}],"suggested_examinations":[{"name":"string","detail":"string","system":"general"}],"red_flags":["string"]}`;
+{"refined_complaints":"string","suggested_diagnoses":[{"name":"string","rationale":"string"}],"suggested_examinations":[{"name":"string","detail":"string","system":"general"}],"suggested_investigations":[{"name":"string","category":"Blood","rationale":"string"}],"red_flags":["string"]}`;
 }
 
 /** Pull the JSON object out of a model reply, even if it is wrapped in fences or prose. */
@@ -178,6 +192,7 @@ export function normalizeResult(raw: unknown, mode: AssistMode): AssistResult | 
   const dxRaw = Array.isArray(r.suggested_diagnoses) ? r.suggested_diagnoses : [];
   const exRaw = Array.isArray(r.suggested_examinations) ? r.suggested_examinations : [];
   const rfRaw = Array.isArray(r.red_flags) ? r.red_flags : [];
+  const invRaw = Array.isArray(r.suggested_investigations) ? r.suggested_investigations : [];
   const suggested_diagnoses = dxRaw
     .map((d) => (typeof d === 'string' ? { name: clip(d, 120), rationale: '' } : { name: clip((d as any)?.name, 120), rationale: clip((d as any)?.rationale, 240) }))
     .filter((d) => d.name)
@@ -192,9 +207,17 @@ export function normalizeResult(raw: unknown, mode: AssistMode): AssistResult | 
     .filter((e) => e.name)
     .slice(0, 6);
   const red_flags = rfRaw.map((f) => clip(f, 140)).filter(Boolean).slice(0, 5);
-  if (mode === 'polish') return refined ? { refined_complaints: refined, suggested_diagnoses: [], suggested_examinations: [], red_flags: [] } : null;
+  const suggested_investigations = invRaw
+    .map((v) => {
+      if (typeof v === 'string') return { name: clip(v, 120), category: investigationCategory('', v), rationale: '' };
+      const name = clip((v as any)?.name, 120);
+      return { name, category: investigationCategory((v as any)?.category, name), rationale: clip((v as any)?.rationale, 240) };
+    })
+    .filter((v) => v.name)
+    .slice(0, 6);
+  if (mode === 'polish') return refined ? { refined_complaints: refined, suggested_diagnoses: [], suggested_examinations: [], suggested_investigations: [], red_flags: [] } : null;
   if (!refined && suggested_diagnoses.length === 0 && suggested_examinations.length === 0) return null;
-  return { refined_complaints: refined, suggested_diagnoses, suggested_examinations, red_flags };
+  return { refined_complaints: refined, suggested_diagnoses, suggested_examinations, suggested_investigations, red_flags };
 }
 
 // ---------- request guards ----------
@@ -283,7 +306,7 @@ async function callModel(apiKey: string, models: string[], input: AssistInput, s
       model: models[0],
       stream: false,
       temperature: 0.2,
-      max_tokens: mode === 'polish' ? 400 : 1100,
+      max_tokens: mode === 'polish' ? 400 : 1800,
       messages: [
         { role: 'system', content: systemPrompt(mode) },
         { role: 'user', content: buildUserPrompt(input) },
@@ -364,7 +387,10 @@ export async function handleAssist(request: Request): Promise<Response> {
   const attempts: string[][] = fallback ? [[primary, fallback], [fallback]] : [[primary]];
   for (const models of attempts) {
     if (request.signal?.aborted) break;
-    const text = await callModel(apiKey, models, input, request.signal ?? new AbortController().signal);
+    const signal = request.signal ?? new AbortController().signal;
+    let text = await callModel(apiKey, models, input, signal);
+    // The model occasionally returns text that is not valid JSON; retry this attempt once.
+    if (text && !extractJsonObject(text) && !signal.aborted) text = await callModel(apiKey, models, input, signal);
     if (!text) continue;
     const result = normalizeResult(extractJsonObject(text), input.mode);
     if (result) return json({ ok: true, mode: input.mode, result });

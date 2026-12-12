@@ -14,11 +14,12 @@ export type AssistState = {
   basedOn: string;
   addedDx: string[];
   addedEx: string[];
+  addedInv: string[];
   /** Set right after "Apply to complaints" so the doctor can undo it. */
   undo: { previous: string; applied: string } | null;
 };
 
-const INITIAL: AssistState = { status: 'idle', loadingMode: null, error: '', result: null, basedOn: '', addedDx: [], addedEx: [], undo: null };
+const INITIAL: AssistState = { status: 'idle', loadingMode: null, error: '', result: null, basedOn: '', addedDx: [], addedEx: [], addedInv: [], undo: null };
 
 /**
  * State for the AI Clinical Assist panel. Suggestions are only ever written into the record
@@ -56,6 +57,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
           basedOn: current.complaints,
           addedDx: fresh ? [] : s.addedDx,
           addedEx: fresh ? [] : s.addedEx,
+          addedInv: fresh ? [] : s.addedInv,
         };
       });
     } catch (err) {
@@ -97,6 +99,14 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
     [update],
   );
 
+  const addInvestigation = useCallback(
+    (name: string) => {
+      update({ investigations: appendLine(dataRef.current.investigations, name, ', ') });
+      setState((s) => ({ ...s, addedInv: s.addedInv.includes(name) ? s.addedInv : [...s.addedInv, name] }));
+    },
+    [update],
+  );
+
   const reset = useCallback(() => {
     abortRef.current?.abort();
     setState(INITIAL);
@@ -106,7 +116,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
   const canUndo = !!state.undo && data.complaints === state.undo.applied;
   const stale = state.status === 'done' && !!state.basedOn && state.basedOn !== data.complaints && !canUndo;
 
-  return { state, run, applyComplaints, undoComplaints, addDiagnosis, addExamination, reset, canUndo, stale };
+  return { state, run, applyComplaints, undoComplaints, addDiagnosis, addExamination, addInvestigation, reset, canUndo, stale };
 }
 
 export type ClinicalAssist = ReturnType<typeof useClinicalAssist>;

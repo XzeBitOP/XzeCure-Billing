@@ -7,9 +7,15 @@ import { examTargetLabel } from './useClinicalAssist';
  * AI Clinical Assist. Suggestions only: nothing is written into the notes or the printed
  * record unless the doctor clicks Apply or + Add. Never printed.
  */
+const INV_PILL: Record<string, string> = {
+  Blood: 'bg-rose-50 text-rose-700',
+  Imaging: 'bg-sky-50 text-sky-700',
+  'ECG/Other': 'bg-amber-50 text-amber-700',
+};
+
 export default function ClinicalAssistPanel({ assist, hasComplaints, className = '' }: { assist: ClinicalAssist; hasComplaints: boolean; className?: string }) {
   const [open, setOpen] = useState(true);
-  const { state, run, applyComplaints, undoComplaints, addDiagnosis, addExamination, canUndo, stale } = assist;
+  const { state, run, applyComplaints, undoComplaints, addDiagnosis, addExamination, addInvestigation, canUndo, stale } = assist;
   const loading = state.status === 'loading';
   const r = state.result;
 
@@ -160,6 +166,38 @@ export default function ClinicalAssistPanel({ assist, hasComplaints, className =
                       );
                     })}
                   </ul>
+                </div>
+              )}
+
+              {(r.suggested_investigations?.length ?? 0) > 0 && (
+                <div>
+                  <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Suggested blood reports &amp; imaging</h3>
+                  <ul className="space-y-1.5">
+                    {r.suggested_investigations.map((v) => {
+                      const added = state.addedInv.includes(v.name);
+                      return (
+                        <li key={v.name} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-2.5">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-bold text-slate-900">
+                              {v.name}{' '}
+                              <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold align-middle ${INV_PILL[v.category] || INV_PILL.Blood}`}>{v.category}</span>
+                            </p>
+                            {v.rationale && <p className="text-xs text-slate-600 leading-snug mt-0.5">{v.rationale}</p>}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addInvestigation(v.name)}
+                            disabled={added}
+                            title="Add to Investigations"
+                            className="shrink-0 inline-flex items-center gap-0.5 rounded-lg border border-violet-300 bg-violet-50 px-2 py-1 text-xs font-bold text-violet-800 hover:bg-violet-100 disabled:border-green-300 disabled:bg-green-50 disabled:text-green-700"
+                          >
+                            {added ? <><Check className="w-3.5 h-3.5" aria-hidden="true" /> Added</> : <><Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add</>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="text-[11px] text-slate-500 mt-1">+ Add appends to Investigations.</p>
                 </div>
               )}
 
