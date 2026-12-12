@@ -1,58 +1,64 @@
-import { PrescriptionData, Medication } from './types';
 import { Plus, Trash2, Pill } from 'lucide-react';
+import { PrescriptionData, Medication } from './types';
+import { Card, inputCls } from './ui';
 
-export default function SectionMedications({ data, update }: { data: PrescriptionData, update: (data: Partial<PrescriptionData>) => void }) {
-  const addMedication = () => {
-    update({ 
-      medications: [...data.medications, { 
-        id: Date.now().toString(), name: '', strength: '', dose: '', frequency: '', route: '', timing: '', duration: '', instructions: '' 
-      }] 
-    });
-  };
+const COLS: Array<{ key: keyof Medication; label: string; placeholder: string; span: string }> = [
+  { key: 'name', label: 'Medicine', placeholder: 'Tab. Paracetamol', span: 'col-span-2 md:col-span-4' },
+  { key: 'strength', label: 'Strength', placeholder: '500 mg', span: 'md:col-span-2' },
+  { key: 'dose', label: 'Dose', placeholder: '1 tab', span: 'md:col-span-2' },
+  { key: 'frequency', label: 'Frequency', placeholder: 'BD (1-0-1)', span: 'md:col-span-2' },
+  { key: 'route', label: 'Route', placeholder: 'Oral', span: 'md:col-span-2' },
+  { key: 'timing', label: 'Timing', placeholder: 'After food', span: 'md:col-span-3' },
+  { key: 'duration', label: 'Duration', placeholder: '5 days', span: 'md:col-span-2' },
+  { key: 'instructions', label: 'Instructions', placeholder: 'Any special instructions', span: 'col-span-2 md:col-span-7' },
+];
 
-  const removeMedication = (id: string) => {
-    update({ medications: data.medications.filter(m => m.id !== id) });
-  };
-
-  const updateMed = (id: string, field: keyof Medication, value: string) => {
-    update({
-      medications: data.medications.map(m => m.id === id ? { ...m, [field]: value } : m)
-    });
-  };
+export default function SectionMedications({ data, update }: { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void }) {
+  const addMedication = () =>
+    update({ medications: [...data.medications, { id: Date.now().toString(), name: '', strength: '', dose: '', frequency: '', route: '', timing: '', duration: '', instructions: '' }] });
+  const removeMedication = (id: string) => update({ medications: data.medications.filter((m) => m.id !== id) });
+  const updateMed = (id: string, field: keyof Medication, value: string) => update({ medications: data.medications.map((m) => (m.id === id ? { ...m, [field]: value } : m)) });
 
   return (
-    <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
-      <div className="flex justify-between items-center mb-4 border-b pb-2">
-        <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2"><Pill className="w-5 h-5 text-blue-600" /> 12. Medications</h3>
-        <button onClick={addMedication} className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-1 hover:bg-blue-700 transition-colors shadow-sm">
-          <Plus className="w-4 h-4" /> Add Medication
+    <Card
+      title="Medications"
+      icon={<Pill className="w-4 h-4 text-green-600" />}
+      actions={
+        <button type="button" onClick={addMedication} className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-black">
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add medicine
         </button>
-      </div>
-
-      <div className="space-y-4">
+      }
+    >
+      <ol className="space-y-3">
         {data.medications.map((med, index) => (
-          <div key={med.id} className="border border-gray-200 rounded-lg p-4 bg-gray-50 relative group">
-            <div className="absolute -left-2 -top-2 bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shadow">{index + 1}</div>
-            {data.medications.length > 1 && (
-              <button onClick={() => removeMedication(med.id)} className="absolute right-2 top-2 text-gray-400 hover:text-red-500 transition-colors">
-                <Trash2 className="w-5 h-5" />
-              </button>
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mt-2">
-              <div className="md:col-span-2"><label className="block text-xs font-medium mb-1">Medicine Name</label><input type="text" placeholder="e.g. Tab. Paracetamol" className="w-full border-gray-300 rounded p-2 border font-medium text-blue-900" value={med.name} onChange={e => updateMed(med.id, 'name', e.target.value)} /></div>
-              <div><label className="block text-xs font-medium mb-1">Strength</label><input type="text" placeholder="e.g. 500mg" className="w-full border-gray-300 rounded p-2 border" value={med.strength} onChange={e => updateMed(med.id, 'strength', e.target.value)} /></div>
-              <div><label className="block text-xs font-medium mb-1">Dose</label><input type="text" placeholder="e.g. 1 Tablet" className="w-full border-gray-300 rounded p-2 border" value={med.dose} onChange={e => updateMed(med.id, 'dose', e.target.value)} /></div>
-              
-              <div><label className="block text-xs font-medium mb-1">Frequency</label><input type="text" placeholder="e.g. BD (1-0-1)" className="w-full border-gray-300 rounded p-2 border" value={med.frequency} onChange={e => updateMed(med.id, 'frequency', e.target.value)} /></div>
-              <div><label className="block text-xs font-medium mb-1">Route</label><input type="text" placeholder="e.g. Oral" className="w-full border-gray-300 rounded p-2 border" value={med.route} onChange={e => updateMed(med.id, 'route', e.target.value)} /></div>
-              <div><label className="block text-xs font-medium mb-1">Timing</label><input type="text" placeholder="e.g. After Food" className="w-full border-gray-300 rounded p-2 border" value={med.timing} onChange={e => updateMed(med.id, 'timing', e.target.value)} /></div>
-              <div><label className="block text-xs font-medium mb-1">Duration</label><input type="text" placeholder="e.g. 5 Days" className="w-full border-gray-300 rounded p-2 border" value={med.duration} onChange={e => updateMed(med.id, 'duration', e.target.value)} /></div>
-              
-              <div className="md:col-span-4"><label className="block text-xs font-medium mb-1">Special Instructions</label><input type="text" placeholder="Any specific instructions..." className="w-full border-gray-300 rounded p-2 border" value={med.instructions} onChange={e => updateMed(med.id, 'instructions', e.target.value)} /></div>
+          <li key={med.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-black text-slate-500">#{index + 1}</span>
+              {data.medications.length > 1 && (
+                <button type="button" aria-label={`Remove medicine ${index + 1}`} onClick={() => removeMedication(med.id)} className="text-slate-400 hover:text-red-600">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
-          </div>
+            <div className="grid grid-cols-2 md:grid-cols-12 gap-2">
+              {COLS.map((c) => (
+                <div key={c.key} className={c.span}>
+                  <label htmlFor={`med-${med.id}-${c.key}`} className="block text-[11px] font-semibold text-slate-500 mb-0.5">{c.label}</label>
+                  <input
+                    id={`med-${med.id}-${c.key}`}
+                    type="text"
+                    autoComplete="off"
+                    placeholder={c.placeholder}
+                    className={`${inputCls} py-1.5 ${c.key === 'name' ? 'font-semibold text-slate-900' : ''}`}
+                    value={med[c.key]}
+                    onChange={(e) => updateMed(med.id, c.key, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+          </li>
         ))}
-      </div>
-    </div>
+      </ol>
+    </Card>
   );
 }

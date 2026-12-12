@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
-import { signOut } from "firebase/auth";
 import type { User } from "firebase/auth";
-import { auth } from "./firebase";
 import { CONTACT, LOGO_URL, REG_NO, REVIEW_LINK, SERVICES_DATA, newInvoiceNumber } from "./constants";
 import { generatePdf } from "./pdf";
 import type { CartItem, DiscountType, Patient, ServiceItem } from "./types";
 
-export default function BillingApp({ user }: { user: User }) {
+// The signed-in user is shown, and sign-out handled, by the shared StaffTopBar.
+export default function BillingApp(_props: { user: User }) {
   const [patient, setPatient] = useState<Patient>({
     name: "",
     phone: "",
@@ -114,7 +113,6 @@ export default function BillingApp({ user }: { user: User }) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          <span className="hidden md:block text-xs text-slate-400 truncate max-w-[180px]">{user.email}</span>
           <button
             onClick={handlePrint}
             disabled={cart.length === 0}
@@ -128,12 +126,6 @@ export default function BillingApp({ user }: { user: User }) {
             className="bg-slate-900 hover:bg-black text-white px-6 py-2.5 rounded-xl font-bold transition-all active:scale-95 disabled:opacity-20 flex items-center gap-2 shadow-xl shadow-slate-200"
           >
             Export PDF
-          </button>
-          <button
-            onClick={() => signOut(auth)}
-            className="text-xs font-bold uppercase tracking-widest text-slate-400 hover:text-slate-700 px-3 py-2"
-          >
-            Sign out
           </button>
         </div>
       </nav>

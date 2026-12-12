@@ -4,7 +4,7 @@ import { auth } from "./firebase";
 import { isAllowedStaffEmail } from "./auth";
 import { CONTACT, LOGO_URL } from "./constants";
 
-export default function LoginScreen() {
+export default function LoginScreen({ target = "billing" }: { target?: "billing" | "consultation" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -18,7 +18,7 @@ export default function LoginScreen() {
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       if (!isAllowedStaffEmail(cred.user.email)) {
         await signOut(auth);
-        setError("This account is not authorized for staff billing.");
+        setError("This account is not authorized for XzeCure staff tools.");
       }
     } catch (err: unknown) {
       const code = typeof err === "object" && err && "code" in err ? String((err as { code: string }).code) : "";
@@ -48,10 +48,16 @@ export default function LoginScreen() {
           </div>
           <div>
             <h1 className="text-xl font-black tracking-tight text-slate-900 leading-none">XzeCure Staff</h1>
-            <span className="text-[10px] font-bold text-green-600 uppercase tracking-widest block mt-1">Billing</span>
+            <span className="text-[10px] font-bold text-green-600 uppercase tracking-widest block mt-1">
+              {target === "consultation" ? "Consultation Notes" : "Billing"}
+            </span>
           </div>
         </div>
-        <p className="text-sm text-slate-500 mb-6">Sign in with your staff email to create invoices.</p>
+        <p className="text-sm text-slate-500 mb-6">
+          {target === "consultation"
+            ? "Sign in with your staff email to write consultation notes and prescriptions."
+            : "Sign in with your staff email to use billing and consultation notes."}
+        </p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <input
             type="email"

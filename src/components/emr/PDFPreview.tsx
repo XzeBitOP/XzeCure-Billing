@@ -1,28 +1,28 @@
 import { PrescriptionData } from './types';
 
-export default function PDFPreview({ data }: { data: PrescriptionData }) {
+export default function PDFPreview({ data, id = 'pdf-content' }: { data: PrescriptionData; id?: string }) {
   const isXzeCure = data.organization.type === 'XzeCure';
   
   return (
-    <div id="pdf-content" className="bg-white mx-auto text-black flex flex-col" style={{ width: '794px', minHeight: '1123px', padding: '0' }}>
+    <div id={id} className="bg-white mx-auto text-black flex flex-col" style={{ width: '794px', minHeight: '1123px', padding: '0' }}>
       
       {/* Header */}
-      <div className="flex justify-between items-start border-b-2 border-blue-800 pb-4 mb-4 pt-8 px-8">
-        <div className="flex items-center gap-4">
+      <div className="flex justify-between items-start gap-6 border-b-2 border-blue-800 pb-3 mb-3 pt-6 px-8">
+        <div className="flex items-center gap-4 min-w-0">
           {isXzeCure && data.organization.logoUrl && (
-            <img src={data.organization.logoUrl} alt="Logo" className="h-16 object-contain" />
+            <img src={data.organization.logoUrl} alt="Logo" className="h-14 w-auto max-w-[150px] shrink-0 object-contain" />
           )}
-          <div>
+          <div className="min-w-0">
             <h1 className={`font-black text-blue-900 tracking-tight ${!isXzeCure ? 'text-4xl' : 'text-3xl'}`}>{data.organization.name || 'Clinical Record'}</h1>
             <p className="text-sm font-medium text-gray-600 mt-1">{data.organization.address}</p>
-            <div className="flex gap-3 text-xs text-gray-500 mt-1">
-              {data.organization.phone && <span>📞 {data.organization.phone}</span>}
-              {data.organization.email && <span>✉️ {data.organization.email}</span>}
-              {data.organization.website && <span>🌐 {data.organization.website}</span>}
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 mt-1">
+              {data.organization.phone && <span className="whitespace-nowrap">📞 {data.organization.phone}</span>}
+              {data.organization.email && <span className="whitespace-nowrap">✉️ {data.organization.email}</span>}
+              {data.organization.website && <span className="whitespace-nowrap">🌐 {data.organization.website}</span>}
             </div>
           </div>
         </div>
-        <div className="text-right">
+        <div className="text-right shrink-0">
           <h2 className="text-xl font-bold text-gray-800">Home Visit Record</h2>
           <div className="mt-2 text-sm">
             <p><span className="font-semibold">Record ID:</span> {data.id}</p>
@@ -33,7 +33,7 @@ export default function PDFPreview({ data }: { data: PrescriptionData }) {
         </div>
       </div>
 
-      <div className="px-8 pb-8 space-y-4">
+      <div className="px-8 pb-6 space-y-3">
         
         {/* Doctors Info */}
         <div className="bg-blue-50/50 rounded-lg p-3 border border-blue-100 flex justify-between text-sm">
@@ -61,7 +61,7 @@ export default function PDFPreview({ data }: { data: PrescriptionData }) {
         {/* Patient Info */}
         <div className="border border-gray-300 rounded-lg p-0 overflow-hidden">
           <div className="bg-gray-100 px-3 py-1 border-b border-gray-300 font-bold text-sm text-gray-800">Patient Information</div>
-          <div className="p-3 grid grid-cols-4 gap-4 text-sm">
+          <div className="p-3 grid grid-cols-4 gap-x-4 gap-y-2 text-sm">
             <div className="col-span-2"><span className="text-gray-500 block text-xs">Name</span><span className="font-bold">{data.patient.name || '-'}</span></div>
             <div><span className="text-gray-500 block text-xs">Age/Gender</span><span className="font-semibold">{data.patient.age ? `${data.patient.age}Y` : '-'} / {data.patient.gender}</span></div>
             <div><span className="text-gray-500 block text-xs">Mobile</span><span className="font-semibold">{data.patient.mobile || '-'}</span></div>
@@ -212,7 +212,7 @@ export default function PDFPreview({ data }: { data: PrescriptionData }) {
         )}
         
         {/* Signatures */}
-        <div className="mt-12 flex justify-between items-end border-t border-gray-300 pt-16 px-4">
+        <div className="mt-6 flex justify-between items-end border-t border-gray-300 pt-10 px-4">
           <div className="text-center">
             <div className="w-32 border-b border-gray-400 mb-1 mx-auto"></div>
             <p className="text-xs text-gray-600 font-medium">Patient / Attendant Signature</p>
