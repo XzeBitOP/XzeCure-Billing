@@ -72,16 +72,21 @@ export interface PrescriptionData {
   redFlags: string[];
   disposition: string;
   remarks: string;
+  /** Suggested management: monitoring, referrals, follow-up plan. */
+  management: string;
 }
 
 import { xzecureLogo } from './logoBase64';
 
-export const initialPrescriptionData: PrescriptionData = {
-  id: `RX${Math.floor(Math.random() * 100000)}`,
-  date: new Date().toISOString().split('T')[0],
-  time: new Date().toTimeString().substring(0, 5),
+/** A blank record with a fresh ID, today's date and the current time. */
+export function createInitialPrescription(): PrescriptionData {
+  const now = new Date();
+  return {
+  id: `RX${Math.floor(10000 + Math.random() * 90000)}`,
+  date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+  time: now.toTimeString().substring(0, 5),
   organization: {
-    type: 'XzeCure', name: 'XzeCure Home Healthcare', phone: '+91 82000 95782 / +91 63551 37969',
+    type: 'XzeCure', name: 'XzeCure', phone: '+91 82000 95782 / +91 63551 37969',
     email: 'xzecure2022@gmail.com', website: 'www.xzecure.com', address: 'Ahmedabad, Gujarat', logoUrl: xzecureLogo
   },
   doctor: { visitingName: '', visitingDesignation: '', treatingName: '', treatingDesignation: '', treatingHospital: '', referredByName: '', referredByDesignation: '' },
@@ -101,5 +106,24 @@ export const initialPrescriptionData: PrescriptionData = {
   followUp: { type: 'As Advised', notes: '' },
   redFlags: [],
   disposition: 'Patient Stable',
-  remarks: ''
-};
+  remarks: '',
+  management: ''
+  };
+}
+
+/**
+ * Next patient: clear every patient and clinical field, but keep the practice (organization)
+ * and doctor details so the doctor does not retype them between patients.
+ * Nothing is saved anywhere: this only resets what is on screen.
+ */
+export function nextPatientFrom(prev: PrescriptionData): PrescriptionData {
+  const fresh = createInitialPrescription();
+  return { ...fresh, organization: prev.organization, doctor: prev.doctor };
+}
+
+/** True when any patient or clinical field has content (used to ask before clearing). */
+export function hasPatientContent(d: PrescriptionData): boolean {
+  const blank = createInitialPrescription();
+  const strip = (x: PrescriptionData) => ({ ...x, id: '', date: '', time: '', organization: null, doctor: null });
+  return JSON.stringify(strip(d)) !== JSON.stringify(strip(blank));
+}

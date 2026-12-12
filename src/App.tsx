@@ -1,32 +1,69 @@
-import { useEffect, useState } from "react";
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { auth } from "./firebase";
-import { isAllowedStaffEmail } from "./auth";
+import { useCallback, useEffect, useState } from "react";
 import LoginScreen from "./LoginScreen";
 import BillingApp from "./BillingApp";
 import Consultation from "./Consultation";
+import StaffTopBar, { type StaffSection } from "./StaffTopBar";
+import { checkSession, logout } from "./lib/staffSession";
 
-function isPrescriptionPath() {
-  const path = window.location.pathname.replace(/\/+$/, "") || "/";
-  return path.toLowerCase() === "/dr";
+/** /dr and /consultation open Consultation Notes; everything else opens Billing. */
+export function sectionFromPath(pathname: string): StaffSection {
+  const path = (pathname.replace(/\/+$/, "") || "/").toLowerCase();
+  return path === "/dr" || path === "/consultation" ? "consultation" : "billing";
 }
 
-function BillingGate() {
-  const [user, setUser] = useState<User | null>(null);
+const SECTION_PATH: Record<StaffSection, string> = { billing: "/", consultation: "/dr" };
+
+function StaffHub({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
+  const [section, setSection] = useState<StaffSection>(() => sectionFromPath(window.location.pathname));
+
+  // Keep the screen in sync with the back/forward buttons.
+  useEffect(() => {
+    const onPop = () => setSection(sectionFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    document.title = section === "consultation" ? "XzeCure | Consultation Notes" : "XzeCure | Billing";
+  }, [section]);
+
+  const navigate = useCallback((next: StaffSection) => {
+    if (next === section) return;
+    if (sectionFromPath(window.location.pathname) !== next) {
+      window.history.pushState({ section: next }, "", SECTION_PATH[next]);
+    }
+    setSection(next);
+    window.scrollTo(0, 0);
+  }, [section]);
+
+  const signOut = async () => {
+    await logout();
+    onSignedOut();
+  };
+
+  return (
+    <>
+      <StaffTopBar section={section} username={username} onNavigate={navigate} onSignOut={signOut} />
+      {section === "consultation" ? <Consultation /> : <BillingApp />}
+    </>
+  );
+}
+
+/** Every staff page, including the prescription tool, sits behind the same username/password login. */
+export default function App() {
+  const [username, setUsername] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (next) => {
-      if (next && !isAllowedStaffEmail(next.email)) {
-        await signOut(auth);
-        setUser(null);
-        setReady(true);
-        return;
-      }
-      setUser(next);
+    let cancelled = false;
+    checkSession().then((s) => {
+      if (cancelled) return;
+      setUsername(s.authenticated ? s.username || "Kenil" : null);
       setReady(true);
     });
-    return unsub;
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (!ready) {
@@ -37,12 +74,6 @@ function BillingGate() {
     );
   }
 
-  if (!user) return <LoginScreen />;
-  return <BillingApp user={user} />;
-}
-
-export default function App() {
-  // /dr is a public staff tool for now; billing keeps its Firebase gate.
-  if (isPrescriptionPath()) return <Consultation />;
-  return <BillingGate />;
+  if (!username) return <LoginScreen target={sectionFromPath(window.location.pathname)} onSignedIn={setUsername} />;
+  return <StaffHub username={username} onSignedOut={() => setUsername(null)} />;
 }

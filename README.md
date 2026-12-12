@@ -6,7 +6,7 @@ This is the single billing app for staff. The marketing site at www.xzecure.com 
 
 ## Features
 
-- Firebase email/password login (same Firebase project as the marketing site)
+- Simple username + password staff login (checked on the server by `api/staff-auth.ts`)
 - Service catalog, cart, visit charges, urgency surcharge, and manual total override
 - Invoice number, discounts (amount or %), native print, and PDF export
 - WhatsApp receipt share, payment QR, and Google review link on the PDF
@@ -18,8 +18,20 @@ npm install
 npm run dev
 ```
 
-Sign in with a staff Firebase account. Add `localhost` (already typical) and `staff.xzecure.com` under Firebase Authentication → Authorized domains, or login will fail on the custom domain.
+`npm run dev` serves the page only, not the `/api` routes, so login does not work under plain Vite. Use `vercel dev` to run the page and the API routes together.
 
 ## Access
 
-Only allowlisted staff emails can reach the billing screen. Update `src/auth.ts` if the staff list changes, or later switch to Firebase custom claims.
+One staff login (username checked case-insensitively). The server stores only a salted scrypt hash of the password and sets a signed HttpOnly session cookie (30 days). Optional env: `STAFF_SESSION_SECRET`, `STAFF_PASSWORD_HASH`.
+
+## Staff hub (Billing + Consultation Notes)
+
+- `/` is Billing and `/dr` (alias `/consultation`) is Consultation Notes. Both sit behind the same username/password staff login. The top bar switches between them and keeps the URL in sync.
+- Consultation Notes does **not** save anything (no drafts, no database). Use **New patient** between patients; letterhead and doctor details are kept until the page is refreshed.
+
+### AI Suggestions (`api/clinical-assist.ts`)
+
+- Serverless route that polishes complaints and suggests differentials and examinations. Suggestions only: nothing is added to the note unless the doctor clicks.
+- Requires `OPENROUTER_API_KEY` in the Vercel project env (server-side only, never `VITE_`-prefixed). Optional: `OPENROUTER_MODEL`, `OPENROUTER_FALLBACK_MODEL`.
+- Checks: same-origin, a valid signed staff session cookie (from `/api/staff-auth`), and 30 requests / 10 min per user. Only age, sex, complaints, history and vitals are sent: no name, phone, address or DOB.
+- The session-cookie check is duplicated in `api/staff-auth.ts` and `api/clinical-assist.ts`; keep them in sync.

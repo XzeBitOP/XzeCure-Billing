@@ -1,49 +1,72 @@
+import { UserRound } from 'lucide-react';
 import { PrescriptionData } from './types';
+import { Card, Field, inputCls } from './ui';
 
-export default function SectionVisitPatient({ data, update }: { data: PrescriptionData, update: (data: Partial<PrescriptionData>) => void }) {
-  const calculateBMI = () => {
-    if (!data.patient.heightFeet || !data.patient.weightKg) return '';
-    const heightM = ((parseFloat(data.patient.heightFeet) * 12) + (parseFloat(data.patient.heightInches) || 0)) * 0.0254;
-    const weight = parseFloat(data.patient.weightKg);
-    if (heightM > 0 && weight > 0) return (weight / (heightM * heightM)).toFixed(1);
-    return '';
-  };
-  const bmi = calculateBMI();
+const VISIT_TYPES = ['Initial Home Visit', 'Follow-up Visit', 'Emergency Visit', 'Procedure Visit', 'Assessment Only', 'Teleconsultation', 'Review Visit'];
 
+export function calcBmi(p: PrescriptionData['patient']): string {
+  if (!p.heightFeet || !p.weightKg) return '';
+  const heightM = (parseFloat(p.heightFeet) * 12 + (parseFloat(p.heightInches) || 0)) * 0.0254;
+  const weight = parseFloat(p.weightKg);
+  return heightM > 0 && weight > 0 ? (weight / (heightM * heightM)).toFixed(1) : '';
+}
+
+export default function SectionVisitPatient({ data, update }: { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void }) {
+  const p = data.patient;
+  const set = (patch: Partial<PrescriptionData['patient']>) => update({ patient: { ...p, ...patch } });
+  const bmi = calcBmi(p);
   return (
-    <>
-      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
-        <h3 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2">3. Visit Information</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div><label className="block text-sm font-medium mb-1">Prescription ID</label><input type="text" readOnly className="w-full bg-gray-50 border-gray-300 rounded-md shadow-sm p-2 border" value={data.id} /></div>
-          <div><label className="block text-sm font-medium mb-1">Date</label><input type="date" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.date} onChange={e => update({ date: e.target.value })} /></div>
-          <div><label className="block text-sm font-medium mb-1">Time</label><input type="time" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.time} onChange={e => update({ time: e.target.value })} /></div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Visit Type</label>
-            <select className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.visitInfo.type} onChange={e => update({ visitInfo: { type: e.target.value } })}>
-              {['Initial Home Visit', 'Follow-up Visit', 'Emergency Visit', 'Procedure Visit', 'Assessment Only', 'Teleconsultation', 'Review Visit'].map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </div>
-        </div>
-      </div>
+    <Card title="Patient" icon={<UserRound className="w-4 h-4 text-green-600" />}>
+      <div className="grid grid-cols-2 md:grid-cols-12 gap-3">
+        <Field label="Patient name" htmlFor="pt-name" className="col-span-2 md:col-span-5">
+          <input id="pt-name" type="text" autoComplete="off" className={`${inputCls} font-semibold`} value={p.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="Age" htmlFor="pt-age" className="md:col-span-2">
+          <input id="pt-age" type="text" inputMode="numeric" placeholder="Years" className={inputCls} value={p.age} onChange={(e) => set({ age: e.target.value })} />
+        </Field>
+        <Field label="Gender" htmlFor="pt-gender" className="md:col-span-2">
+          <select id="pt-gender" className={inputCls} value={p.gender} onChange={(e) => set({ gender: e.target.value })}>
+            <option>Male</option>
+            <option>Female</option>
+            <option>Other</option>
+          </select>
+        </Field>
+        <Field label="Mobile" htmlFor="pt-mobile" className="col-span-2 md:col-span-3">
+          <input id="pt-mobile" type="tel" inputMode="tel" autoComplete="off" className={inputCls} value={p.mobile} onChange={(e) => set({ mobile: e.target.value })} />
+        </Field>
 
-      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
-        <h3 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2">4. Patient Details</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div><label className="block text-sm font-medium mb-1">Patient Name</label><input type="text" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.name} onChange={e => update({ patient: { ...data.patient, name: e.target.value } })} /></div>
-          <div><label className="block text-sm font-medium mb-1">Age</label><input type="text" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.age} onChange={e => update({ patient: { ...data.patient, age: e.target.value } })} /></div>
-          <div><label className="block text-sm font-medium mb-1">Gender</label><select className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.gender} onChange={e => update({ patient: { ...data.patient, gender: e.target.value } })}><option>Male</option><option>Female</option><option>Other</option></select></div>
-          <div><label className="block text-sm font-medium mb-1">Date of Birth (Optional)</label><input type="date" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.dob} onChange={e => update({ patient: { ...data.patient, dob: e.target.value } })} /></div>
-          <div><label className="block text-sm font-medium mb-1">Mobile Number</label><input type="text" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.mobile} onChange={e => update({ patient: { ...data.patient, mobile: e.target.value } })} /></div>
-          <div className="md:col-span-3"><label className="block text-sm font-medium mb-1">Address</label><textarea className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.address} onChange={e => update({ patient: { ...data.patient, address: e.target.value } })} rows={2} /></div>
-          <div className="flex gap-2">
-            <div className="flex-1"><label className="block text-sm font-medium mb-1">Height (Ft)</label><input type="number" placeholder="Ft" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.heightFeet} onChange={e => update({ patient: { ...data.patient, heightFeet: e.target.value } })} /></div>
-            <div className="flex-1"><label className="block text-sm font-medium mb-1">Height (In)</label><input type="number" placeholder="In" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.heightInches} onChange={e => update({ patient: { ...data.patient, heightInches: e.target.value } })} /></div>
-          </div>
-          <div><label className="block text-sm font-medium mb-1">Weight (Kg)</label><input type="number" className="w-full border-gray-300 rounded-md p-2 border" value={data.patient.weightKg} onChange={e => update({ patient: { ...data.patient, weightKg: e.target.value } })} /></div>
-          <div><label className="block text-sm font-medium mb-1">BMI</label><div className="p-2 bg-gray-50 border border-gray-200 rounded-md font-medium text-gray-700">{bmi || '-'}</div></div>
+        <Field label="Address" htmlFor="pt-address" className="col-span-2 md:col-span-6">
+          <input id="pt-address" type="text" autoComplete="off" className={inputCls} value={p.address} onChange={(e) => set({ address: e.target.value })} />
+        </Field>
+        <Field label="Date of birth (optional)" htmlFor="pt-dob" className="col-span-2 md:col-span-3">
+          <input id="pt-dob" type="date" className={inputCls} value={p.dob} onChange={(e) => set({ dob: e.target.value })} />
+        </Field>
+        <Field label="Visit type" htmlFor="visit-type" className="col-span-2 md:col-span-3">
+          <select id="visit-type" className={inputCls} value={data.visitInfo.type} onChange={(e) => update({ visitInfo: { type: e.target.value } })}>
+            {VISIT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </Field>
+
+        <Field label="Height (ft)" htmlFor="pt-hft" className="md:col-span-2">
+          <input id="pt-hft" type="number" inputMode="numeric" min={0} placeholder="ft" className={inputCls} value={p.heightFeet} onChange={(e) => set({ heightFeet: e.target.value })} />
+        </Field>
+        <Field label="Height (in)" htmlFor="pt-hin" className="md:col-span-2">
+          <input id="pt-hin" type="number" inputMode="numeric" min={0} placeholder="in" className={inputCls} value={p.heightInches} onChange={(e) => set({ heightInches: e.target.value })} />
+        </Field>
+        <Field label="Weight (kg)" htmlFor="pt-wt" className="md:col-span-2">
+          <input id="pt-wt" type="number" inputMode="decimal" min={0} placeholder="kg" className={inputCls} value={p.weightKg} onChange={(e) => set({ weightKg: e.target.value })} />
+        </Field>
+        <div className="md:col-span-2">
+          <span className={'block text-xs font-semibold text-slate-600 mb-1'}>BMI</span>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-800" aria-live="polite">{bmi || '—'}</div>
         </div>
+        <Field label="Date" htmlFor="rx-date" className="md:col-span-2">
+          <input id="rx-date" type="date" className={inputCls} value={data.date} onChange={(e) => update({ date: e.target.value })} />
+        </Field>
+        <Field label="Time" htmlFor="rx-time" className="md:col-span-2">
+          <input id="rx-time" type="time" className={inputCls} value={data.time} onChange={(e) => update({ time: e.target.value })} />
+        </Field>
       </div>
-    </>
+    </Card>
   );
 }

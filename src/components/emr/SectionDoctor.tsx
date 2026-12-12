@@ -1,33 +1,48 @@
+import { Stethoscope } from 'lucide-react';
 import { PrescriptionData } from './types';
+import { Card, Field, inputCls } from './ui';
 
-export default function SectionDoctor({ data, update }: { data: PrescriptionData, update: (data: Partial<PrescriptionData>) => void }) {
+type Props = { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void };
+
+/** Doctor name and designation: blank by default, typed by whoever is consulting today. */
+export default function SectionDoctor({ data, update }: Props) {
+  const d = data.doctor;
+  const set = (patch: Partial<PrescriptionData['doctor']>) => update({ doctor: { ...d, ...patch } });
   return (
-    <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6">
-      <h3 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2">2. Doctor Details</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div>
-          <h4 className="font-semibold text-gray-700 mb-2">Visiting Doctor</h4>
-          <div className="space-y-3">
-            <input placeholder="Doctor Name" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.visitingName} onChange={e => update({ doctor: { ...data.doctor, visitingName: e.target.value } })} />
-            <input placeholder="Designation" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.visitingDesignation} onChange={e => update({ doctor: { ...data.doctor, visitingDesignation: e.target.value } })} />
-          </div>
-        </div>
-        <div>
-          <h4 className="font-semibold text-gray-700 mb-2">Treating Consultant</h4>
-          <div className="space-y-3">
-            <input placeholder="Doctor Name" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.treatingName} onChange={e => update({ doctor: { ...data.doctor, treatingName: e.target.value } })} />
-            <input placeholder="Designation" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.treatingDesignation} onChange={e => update({ doctor: { ...data.doctor, treatingDesignation: e.target.value } })} />
-            <input placeholder="Hospital (Optional)" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.treatingHospital} onChange={e => update({ doctor: { ...data.doctor, treatingHospital: e.target.value } })} />
-          </div>
-        </div>
-        <div className="md:col-span-2">
-          <h4 className="font-semibold text-gray-700 mb-2">Referred By (Optional)</h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <input placeholder="Doctor Name" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.referredByName} onChange={e => update({ doctor: { ...data.doctor, referredByName: e.target.value } })} />
-            <input placeholder="Designation" type="text" className="w-full border-gray-300 rounded-md shadow-sm p-2 border" value={data.doctor.referredByDesignation} onChange={e => update({ doctor: { ...data.doctor, referredByDesignation: e.target.value } })} />
-          </div>
-        </div>
+    <Card
+      title="Doctor"
+      icon={<Stethoscope className="w-4 h-4 text-green-600" />}
+      subtitle="Blank on every fresh page load. Kept when you start a new patient, until you close or refresh the page."
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Doctor name" htmlFor="doctor-name">
+          <input id="doctor-name" type="text" autoComplete="off" placeholder="Doctor name (e.g., Dr. Kenil Shah)" className={inputCls} value={d.visitingName} onChange={(e) => set({ visitingName: e.target.value })} />
+        </Field>
+        <Field label="Designation" htmlFor="doctor-designation">
+          <input id="doctor-designation" type="text" autoComplete="off" placeholder="Designation (e.g., MBBS, MD / MS General Surgery)" className={inputCls} value={d.visitingDesignation} onChange={(e) => set({ visitingDesignation: e.target.value })} />
+        </Field>
       </div>
+    </Card>
+  );
+}
+
+/** Optional treating consultant and referring doctor, kept in the collapsible letterhead card. */
+export function SectionOtherDoctors({ data, update }: Props) {
+  const d = data.doctor;
+  const set = (patch: Partial<PrescriptionData['doctor']>) => update({ doctor: { ...d, ...patch } });
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-bold text-slate-800 mb-1">Treating consultant (optional)</legend>
+        <Field label="Name"><input type="text" placeholder="Dr. …" className={inputCls} value={d.treatingName} onChange={(e) => set({ treatingName: e.target.value })} /></Field>
+        <Field label="Designation"><input type="text" className={inputCls} value={d.treatingDesignation} onChange={(e) => set({ treatingDesignation: e.target.value })} /></Field>
+        <Field label="Hospital (optional)"><input type="text" className={inputCls} value={d.treatingHospital} onChange={(e) => set({ treatingHospital: e.target.value })} /></Field>
+      </fieldset>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-bold text-slate-800 mb-1">Referred by (optional)</legend>
+        <Field label="Name"><input type="text" className={inputCls} value={d.referredByName} onChange={(e) => set({ referredByName: e.target.value })} /></Field>
+        <Field label="Designation"><input type="text" className={inputCls} value={d.referredByDesignation} onChange={(e) => set({ referredByDesignation: e.target.value })} /></Field>
+      </fieldset>
     </div>
   );
 }
