@@ -17,16 +17,16 @@ export function SectionInvestigationsAdvice({ data, update }: Props) {
   };
   return (
     <>
-      <Card title="Investigations" icon={<FlaskConical className="w-4 h-4 text-green-600" />}>
+      <Card title="Suggested Blood Workup / Investigations" icon={<FlaskConical className="w-4 h-4 text-green-600" />} subtitle="Blood tests, ECG and imaging to advise. AI suggestions add here only when you click + Add.">
         <label htmlFor="investigations" className="sr-only">Investigations</label>
-        <textarea id="investigations" rows={3} placeholder="CBC, CRP, …" className={textareaCls} value={data.investigations} onChange={(e) => update({ investigations: e.target.value })} />
+        <textarea id="investigations" rows={3} placeholder="e.g., CBC, CRP, Serum electrolytes, Chest X-ray…" className={textareaCls} value={data.investigations} onChange={(e) => update({ investigations: e.target.value })} />
       </Card>
-      <Card title="Advice" icon={<MessageSquareText className="w-4 h-4 text-green-600" />}>
+      <Card title="Suggested Treatment" icon={<MessageSquareText className="w-4 h-4 text-green-600" />} subtitle="Free-text treatment and advice, alongside or instead of the medications table.">
         <div className="flex flex-wrap gap-1.5 mb-3">
           {ADVICE_CHIPS.map((chip) => <ChipToggle key={chip} label={chip} active={data.advice.chips.includes(chip)} onToggle={() => toggleAdvice(chip)} />)}
         </div>
         <label htmlFor="advice-text" className="sr-only">Detailed advice</label>
-        <textarea id="advice-text" rows={3} placeholder="Detailed advice…" className={textareaCls} value={data.advice.text} onChange={(e) => update({ advice: { ...data.advice, text: e.target.value } })} />
+        <textarea id="advice-text" rows={3} placeholder="Suggested treatment and advice…" className={textareaCls} value={data.advice.text} onChange={(e) => update({ advice: { ...data.advice, text: e.target.value } })} />
       </Card>
     </>
   );
@@ -69,9 +69,18 @@ export function SectionPlan({ data, update }: Props) {
   );
 }
 
+export function SectionManagement({ data, update }: Props) {
+  return (
+    <Card title="Suggested Management" icon={<ClipboardCheck className="w-4 h-4 text-green-600" />} subtitle="Management plan, monitoring, referrals, follow-up, etc.">
+      <label htmlFor="management" className="sr-only">Suggested management</label>
+      <textarea id="management" rows={3} placeholder="e.g., Monitor vitals 4-hourly, review reports tomorrow, follow-up in 3 days…" className={textareaCls} value={data.management} onChange={(e) => update({ management: e.target.value })} />
+    </Card>
+  );
+}
+
 export function SectionRemarks({ data, update }: Props) {
   return (
-    <Card title="Doctor remarks" icon={<NotebookPen className="w-4 h-4 text-green-600" />}>
+    <Card title="Doctor remarks" icon={<NotebookPen className="w-4 h-4 text-green-600" />} subtitle="Optional notes.">
       <label htmlFor="remarks" className="sr-only">Doctor remarks</label>
       <textarea id="remarks" rows={3} className={textareaCls} value={data.remarks} onChange={(e) => update({ remarks: e.target.value })} />
     </Card>
@@ -84,6 +93,7 @@ export default function SectionFooter(props: Props) {
     <>
       <SectionInvestigationsAdvice {...props} />
       <SectionPlan {...props} />
+      <SectionManagement {...props} />
       <SectionRemarks {...props} />
     </>
   );

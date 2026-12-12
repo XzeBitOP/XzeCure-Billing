@@ -72,6 +72,8 @@ export interface PrescriptionData {
   redFlags: string[];
   disposition: string;
   remarks: string;
+  /** Suggested management: monitoring, referrals, follow-up plan. */
+  management: string;
 }
 
 import { xzecureLogo } from './logoBase64';
@@ -84,7 +86,7 @@ export function createInitialPrescription(): PrescriptionData {
   date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
   time: now.toTimeString().substring(0, 5),
   organization: {
-    type: 'XzeCure', name: 'XzeCure Home Healthcare', phone: '+91 82000 95782 / +91 63551 37969',
+    type: 'XzeCure', name: 'XzeCure', phone: '+91 82000 95782 / +91 63551 37969',
     email: 'xzecure2022@gmail.com', website: 'www.xzecure.com', address: 'Ahmedabad, Gujarat', logoUrl: xzecureLogo
   },
   doctor: { visitingName: '', visitingDesignation: '', treatingName: '', treatingDesignation: '', treatingHospital: '', referredByName: '', referredByDesignation: '' },
@@ -104,7 +106,8 @@ export function createInitialPrescription(): PrescriptionData {
   followUp: { type: 'As Advised', notes: '' },
   redFlags: [],
   disposition: 'Patient Stable',
-  remarks: ''
+  remarks: '',
+  management: ''
   };
 }
 

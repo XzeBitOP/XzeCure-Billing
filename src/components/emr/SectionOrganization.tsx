@@ -17,7 +17,7 @@ export default function SectionOrganization({ data, update }: { data: Prescripti
             const type = e.target.value as PrescriptionData['organization']['type'];
             let next = { ...org, type };
             if (type === 'XzeCure') {
-              next = { ...next, name: 'XzeCure Home Healthcare', phone: '+91 82000 95782 / +91 63551 37969', email: 'xzecure2022@gmail.com', website: 'www.xzecure.com', address: 'Ahmedabad, Gujarat', logoUrl: xzecureLogo };
+              next = { ...next, name: 'XzeCure', phone: '+91 82000 95782 / +91 63551 37969', email: 'xzecure2022@gmail.com', website: 'www.xzecure.com', address: 'Ahmedabad, Gujarat', logoUrl: xzecureLogo };
             } else if (type === 'DocHome') {
               next = { ...next, name: 'DocHome', phone: '8910470711', email: '', website: '', address: '', logoUrl: docHomeLogo };
             } else if (type === 'ThirdParty') {

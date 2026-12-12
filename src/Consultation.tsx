@@ -13,7 +13,7 @@ const LEGACY_DRAFT_KEY = 'xzecure_emr_draft';
 /** A4 at 96 dpi is 794 × 1123 px. Print with no browser margins so the record fills the page. */
 const A4_PX = 1123;
 /** A record that overflows A4 by up to this much is scaled down onto one page instead of spilling a few lines. */
-const FIT_LIMIT = 1.25;
+const FIT_LIMIT = 1.45;
 const PRINT_CSS = `.rx-print-root { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
 @media print {
   @page { size: A4; margin: 0; }
