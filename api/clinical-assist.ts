@@ -5,8 +5,8 @@
  * Suggestions only: the browser never writes anything into the notes unless the doctor clicks.
  *
  * Security:
- * - Only signed-in, allowlisted staff can call it. The browser sends its Firebase ID token and we
- *   verify it with Google's Identity Toolkit before anything is sent to the model.
+ * - Only signed-in staff can call it. The browser sends the signed staff session cookie set by
+ *   /api/staff-auth, and we check its HMAC signature and expiry here.
  * - Same-origin requests only, plus a small in-memory rate limit.
  * - OPENROUTER_API_KEY stays on the server. If it is missing, we return 503 and the page still works.
  * - Only clinical context is sent (age, sex, complaints, history, vitals, weight/height).
@@ -14,6 +14,8 @@
  *
  * Self-contained on purpose (no local imports) so the serverless bundle has nothing to trace.
  */
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -27,12 +29,6 @@ const ATTEMPT_TIMEOUT_MS = 28000;
 const MAX_BODY_CHARS = 20000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX = 30;
-
-/** Keep in sync with src/auth.ts (ALLOWED_STAFF_EMAILS). */
-const STAFF_EMAILS = ['xzecure2022@gmail.com', 'kenil0703@gmail.com', 'xzebitop@xzecure.com', 'xzecurestaff@xzecure.com'];
-
-/** Public Firebase web key (same value already shipped to the browser in src/firebase.ts). */
-const FIREBASE_WEB_API_KEY_PUBLIC = 'AIzaSyD6vkmFz0rrzn-xpGQwfXq3Szx-x6Onp8I';
 
 const EXAM_SYSTEMS = ['general', 'cvs', 'rs', 'cns', 'abdomen', 'local'] as const;
 type ExamSystem = (typeof EXAM_SYSTEMS)[number];
@@ -240,26 +236,38 @@ export function isSameOrigin(request: Request): boolean {
   return originHost === host;
 }
 
-async function verifyStaff(request: Request): Promise<{ ok: true; email: string } | { ok: false; status: number }> {
-  const header = request.headers.get('authorization') || '';
-  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim();
-  if (!token || token.length > 4096) return { ok: false, status: 401 };
-  const apiKey = process.env.FIREBASE_WEB_API_KEY?.trim() || FIREBASE_WEB_API_KEY_PUBLIC;
-  try {
-    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: token }),
-    });
-    if (!res.ok) return { ok: false, status: 401 };
-    const data = (await res.json().catch(() => null)) as { users?: Array<{ email?: string; disabled?: boolean }> } | null;
-    const user = data?.users?.[0];
-    const email = (user?.email || '').trim().toLowerCase();
-    if (!email || user?.disabled || !STAFF_EMAILS.includes(email)) return { ok: false, status: 403 };
-    return { ok: true, email };
-  } catch {
-    return { ok: false, status: 503 };
+// ---------- Staff session cookie (same scheme as api/staff-auth.ts; keep in sync) ----------
+
+const SESSION_COOKIE = 'xzs_session';
+const DEFAULT_PASSWORD_HASH = 'scrypt$16384$8$1$ZFKNwYRSVTrMm68/8IbNuw==$Q2j+vyDj6mIOlsA1WekeOaWnjI72DbjWcE/Mi1DQvXKwZOP1y9PEjjhdOsV4ViCK9LH+Eho6qT5AS/5kSf1kOQ==';
+
+function readCookie(request: Request, name: string): string | undefined {
+  const header = request.headers.get('cookie') || '';
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    if (part.slice(0, eq).trim() === name) return decodeURIComponent(part.slice(eq + 1).trim());
   }
+  return undefined;
+}
+
+function verifyStaff(request: Request): { ok: true; user: string } | { ok: false; status: number } {
+  const token = readCookie(request, SESSION_COOKIE);
+  if (!token || token.length > 200) return { ok: false, status: 401 };
+  const dot = token.indexOf('.');
+  if (dot <= 0) return { ok: false, status: 401 };
+  const payload = token.slice(0, dot);
+  if (!/^\d{1,12}$/.test(payload)) return { ok: false, status: 401 };
+  const secret = (process.env.STAFF_SESSION_SECRET || '').trim();
+  const hash = (process.env.STAFF_PASSWORD_HASH || '').trim() || DEFAULT_PASSWORD_HASH;
+  const key = secret
+    ? createHmac('sha256', 'xzecure-staff-session-key').update(secret).digest()
+    : createHmac('sha256', 'xzecure-staff-session-fallback').update(hash).digest();
+  const expected = Buffer.from(createHmac('sha256', key).update(`v1.${payload}`).digest('base64url'));
+  const given = Buffer.from(token.slice(dot + 1));
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return { ok: false, status: 401 };
+  if (Number(payload) * 1000 <= Date.now()) return { ok: false, status: 401 };
+  return { ok: true, user: 'kenil' };
 }
 
 // ---------- OpenRouter ----------
@@ -282,6 +290,9 @@ async function callModel(apiKey: string, models: string[], input: AssistInput, s
       ],
     };
     if (models.length > 1) body.models = models.slice(1);
+    // Nemotron is a reasoning model: left alone it can spend the whole token budget thinking and return
+    // empty content. Turning reasoning off gives valid JSON in a few seconds.
+    if (/nemotron/i.test(models[0])) body.reasoning = { enabled: false };
     const res = await fetch(OPENROUTER_URL, {
       method: 'POST',
       signal: timeout.signal,
@@ -319,12 +330,12 @@ export async function handleAssist(request: Request): Promise<Response> {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (!isSameOrigin(request)) return json({ error: 'This tool only works from staff.xzecure.com.' }, 403);
 
-  const staff = await verifyStaff(request);
+  const staff = verifyStaff(request);
   if (!staff.ok) {
-    const msg = staff.status === 503 ? 'Could not check your sign-in right now. Try again.' : 'Please sign in again to use AI suggestions.';
+    const msg = 'Please sign in again to use AI suggestions.';
     return json({ error: msg }, staff.status);
   }
-  if (rateLimited(`${staff.email}|${clientIp(request)}`)) {
+  if (rateLimited(`${staff.user}|${clientIp(request)}`)) {
     return json({ error: 'Too many AI requests in a short time. Wait a few minutes and try again.' }, 429);
   }
 

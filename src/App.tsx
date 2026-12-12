@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { auth } from "./firebase";
-import { isAllowedStaffEmail } from "./auth";
 import LoginScreen from "./LoginScreen";
 import BillingApp from "./BillingApp";
 import Consultation from "./Consultation";
 import StaffTopBar, { type StaffSection } from "./StaffTopBar";
+import { checkSession, logout } from "./lib/staffSession";
 
 /** /dr and /consultation open Consultation Notes; everything else opens Billing. */
 export function sectionFromPath(pathname: string): StaffSection {
@@ -15,7 +13,7 @@ export function sectionFromPath(pathname: string): StaffSection {
 
 const SECTION_PATH: Record<StaffSection, string> = { billing: "/", consultation: "/dr" };
 
-function StaffHub({ user }: { user: User }) {
+function StaffHub({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
   const [section, setSection] = useState<StaffSection>(() => sectionFromPath(window.location.pathname));
 
   // Keep the screen in sync with the back/forward buttons.
@@ -38,31 +36,34 @@ function StaffHub({ user }: { user: User }) {
     window.scrollTo(0, 0);
   }, [section]);
 
+  const signOut = async () => {
+    await logout();
+    onSignedOut();
+  };
+
   return (
     <>
-      <StaffTopBar section={section} email={user.email} onNavigate={navigate} onSignOut={() => signOut(auth)} />
-      {section === "consultation" ? <Consultation user={user} /> : <BillingApp user={user} />}
+      <StaffTopBar section={section} username={username} onNavigate={navigate} onSignOut={signOut} />
+      {section === "consultation" ? <Consultation /> : <BillingApp />}
     </>
   );
 }
 
-/** Every staff page, including the prescription tool, sits behind the same Firebase staff login. */
+/** Every staff page, including the prescription tool, sits behind the same username/password login. */
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
+  const [username, setUsername] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (next) => {
-      if (next && !isAllowedStaffEmail(next.email)) {
-        await signOut(auth);
-        setUser(null);
-        setReady(true);
-        return;
-      }
-      setUser(next);
+    let cancelled = false;
+    checkSession().then((s) => {
+      if (cancelled) return;
+      setUsername(s.authenticated ? s.username || "Kenil" : null);
       setReady(true);
     });
-    return unsub;
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (!ready) {
@@ -73,6 +74,6 @@ export default function App() {
     );
   }
 
-  if (!user) return <LoginScreen target={sectionFromPath(window.location.pathname)} />;
-  return <StaffHub user={user} />;
+  if (!username) return <LoginScreen target={sectionFromPath(window.location.pathname)} onSignedIn={setUsername} />;
+  return <StaffHub username={username} onSignedOut={() => setUsername(null)} />;
 }

@@ -1,4 +1,3 @@
-import { auth } from '../firebase';
 import type { PrescriptionData } from '../components/emr/types';
 
 export type ExamSystem = 'general' | 'cvs' | 'rs' | 'cns' | 'abdomen' | 'local';
@@ -38,13 +37,12 @@ export function assistPayload(data: PrescriptionData, mode: AssistMode) {
 }
 
 export async function requestClinicalAssist(data: PrescriptionData, mode: AssistMode, signal?: AbortSignal): Promise<AssistResult> {
-  const token = await auth.currentUser?.getIdToken().catch(() => undefined);
-  if (!token) throw new AssistError('Please sign in again to use AI suggestions.', 401);
   let res: Response;
   try {
     res = await fetch('/api/clinical-assist', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(assistPayload(data, mode)),
       signal,
     });

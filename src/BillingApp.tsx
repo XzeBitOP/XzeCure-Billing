@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import type { User } from "firebase/auth";
 import { CONTACT, LOGO_URL, REG_NO, REVIEW_LINK, SERVICES_DATA, newInvoiceNumber } from "./constants";
 import { generatePdf } from "./pdf";
 import type { CartItem, DiscountType, Patient, ServiceItem } from "./types";
 
-// The signed-in user is shown, and sign-out handled, by the shared StaffTopBar.
-export default function BillingApp(_props: { user: User }) {
+// The signed-in username, and sign-out, are shown by the shared StaffTopBar.
+export default function BillingApp() {
   const [patient, setPatient] = useState<Patient>({
     name: "",
     phone: "",

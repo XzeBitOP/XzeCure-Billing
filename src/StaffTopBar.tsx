@@ -11,12 +11,12 @@ const TABS: Array<{ id: StaffSection; label: string; short: string; href: string
 /** Compact switcher shown on every signed-in staff page. Never printed. */
 export default function StaffTopBar({
   section,
-  email,
+  username,
   onNavigate,
   onSignOut,
 }: {
   section: StaffSection;
-  email: string | null;
+  username: string | null;
   onNavigate: (section: StaffSection) => void;
   onSignOut: () => void;
 }) {
@@ -54,8 +54,8 @@ export default function StaffTopBar({
         </nav>
 
         <div className="ml-auto flex items-center gap-2 min-w-0">
-          <span className="hidden md:block text-xs text-white/60 truncate max-w-[220px]" title={email || undefined}>
-            {email}
+          <span className="hidden md:block text-xs text-white/60 truncate max-w-[220px]" title={username || undefined}>
+            {username}
           </span>
           <button
             type="button"

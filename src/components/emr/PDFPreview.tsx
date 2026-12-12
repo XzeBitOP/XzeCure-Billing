@@ -211,27 +211,18 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
           </div>
         )}
         
-        {/* Signatures */}
-        <div className="mt-6 flex justify-between items-end border-t border-gray-300 pt-10 px-4">
-          <div className="text-center">
-            <div className="w-32 border-b border-gray-400 mb-1 mx-auto"></div>
+        {/* Signatures: the doctor's own stamp carries name, designation and registration, so only clean space is printed here. */}
+        <div className="mt-6 flex justify-between items-end border-t border-gray-300 px-4 pt-4">
+          <div className="text-center self-end">
+            <div className="w-40 border-b border-gray-400 mb-1 mx-auto"></div>
             <p className="text-xs text-gray-600 font-medium">Patient / Attendant Signature</p>
           </div>
-          <div className="text-center">
-            <div className="w-40 border-b border-gray-400 mb-1 mx-auto"></div>
-            <p className="text-sm font-bold text-gray-800">{data.doctor.visitingName || 'Visiting Doctor'}</p>
-            <p className="text-xs text-gray-600">{data.doctor.visitingDesignation}</p>
+          <div className="text-center" style={{ width: '260px' }}>
+            {/* Space for the physical stamp and signature. */}
+            <div style={{ height: '120px' }} aria-hidden="true"></div>
+            <div className="border-b border-gray-400 mb-1 mx-auto"></div>
+            <p className="text-xs text-gray-600 font-medium">Doctor&rsquo;s Stamp &amp; Signature</p>
           </div>
-          {isXzeCure && (
-            <div className="text-center">
-              <div className="h-10 flex items-end justify-center mb-1">
-                <span className="text-2xl text-blue-900" style={{ fontFamily: "'Brush Script MT', cursive, serif" }}>Dr. Kenil</span>
-              </div>
-              <div className="w-40 border-b border-gray-400 mb-1 mx-auto"></div>
-              <p className="text-sm font-bold text-gray-800">Dr. Kenil</p>
-              <p className="text-xs text-gray-600">Chief Consultant</p>
-            </div>
-          )}
         </div>
         
         {/* Images */}
@@ -267,7 +258,6 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
           <div className="flex gap-4 justify-center mt-1 text-blue-600 font-medium">
             {data.organization.website && <span>🌐 {data.organization.website}</span>}
             <span>📱 @XzeCure</span>
-            <span>f /XzeCureHealth</span>
           </div>
           <div className="mt-3 bg-yellow-100 text-yellow-800 border border-yellow-300 px-4 py-2 rounded font-bold text-sm w-[80%] mx-auto shadow-sm">
             <p>🎉 Avail 60% discount on blood report exclusively for this visit!</p>

@@ -1,49 +1,44 @@
 import { FormEvent, useState } from "react";
-import { signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { auth } from "./firebase";
-import { isAllowedStaffEmail } from "./auth";
+import { Eye, EyeOff } from "lucide-react";
 import { CONTACT, LOGO_URL } from "./constants";
+import { login } from "./lib/staffSession";
 
-export default function LoginScreen({ target = "billing" }: { target?: "billing" | "consultation" }) {
-  const [email, setEmail] = useState("");
+export default function LoginScreen({
+  target = "billing",
+  onSignedIn,
+}: {
+  target?: "billing" | "consultation";
+  onSignedIn: (username: string) => void;
+}) {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError("");
     setIsSubmitting(true);
-    try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      if (!isAllowedStaffEmail(cred.user.email)) {
-        await signOut(auth);
-        setError("This account is not authorized for XzeCure staff tools.");
-      }
-    } catch (err: unknown) {
-      const code = typeof err === "object" && err && "code" in err ? String((err as { code: string }).code) : "";
-      if (
-        code === "auth/invalid-credential" ||
-        code === "auth/user-not-found" ||
-        code === "auth/wrong-password" ||
-        code === "auth/invalid-email"
-      ) {
-        setError("Invalid email or password.");
-      } else if (code === "auth/operation-not-allowed") {
-        setError("Email/password sign-in is not enabled in Firebase.");
-      } else {
-        setError("Login failed. Please try again.");
-      }
-    } finally {
-      setIsSubmitting(false);
+    const result = await login(username, password);
+    setIsSubmitting(false);
+    if (result.ok) {
+      setPassword("");
+      onSignedIn(result.username);
+    } else {
+      setError(result.error);
     }
   };
 
+  const field =
+    "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-600/20";
+
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-white rounded-[2rem] shadow-xl border border-slate-200 p-10">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="bg-slate-900 p-2 rounded-2xl shadow-lg">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-sm bg-white rounded-2xl shadow-lg border border-slate-200 p-6 sm:p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="bg-slate-900 p-2 rounded-xl">
             <img src={LOGO_URL} className="w-8 h-8" alt="XzeCure" />
           </div>
           <div>
@@ -53,42 +48,58 @@ export default function LoginScreen({ target = "billing" }: { target?: "billing"
             </span>
           </div>
         </div>
-        <p className="text-sm text-slate-500 mb-6">
-          {target === "consultation"
-            ? "Sign in with your staff email to write consultation notes and prescriptions."
-            : "Sign in with your staff email to use billing and consultation notes."}
-        </p>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            type="email"
-            required
-            autoComplete="username"
-            placeholder="Staff email"
-            className="w-full p-4 bg-slate-50 border-none rounded-2xl outline-none"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            placeholder="Password"
-            className="w-full p-4 bg-slate-50 border-none rounded-2xl outline-none"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
+        <p className="text-sm text-slate-500 mb-5">Sign in with your username and password.</p>
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <div>
+            <label htmlFor="login-username" className="block text-xs font-bold text-slate-700 mb-1.5">Username</label>
+            <input
+              id="login-username"
+              name="username"
+              type="text"
+              required
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              className={field}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="login-password" className="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
+            <div className="relative">
+              <input
+                id="login-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                className={`${field} pr-12`}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 px-3 text-slate-500 hover:text-slate-800"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5" aria-hidden="true" /> : <Eye className="w-5 h-5" aria-hidden="true" />}
+              </button>
+            </div>
+          </div>
+          {error && <p role="alert" className="text-sm text-red-600 font-medium">{error}</p>}
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full bg-slate-900 hover:bg-black text-white py-4 rounded-2xl font-bold transition-all active:scale-95 disabled:opacity-40"
+            disabled={isSubmitting || !username.trim() || !password}
+            className="w-full bg-slate-900 hover:bg-black text-white py-3.5 rounded-xl font-bold transition-all active:scale-[0.98] disabled:opacity-40"
           >
             {isSubmitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
-        <p className="text-xs text-slate-400 mt-6 text-center">
-          Need help? {CONTACT.email}
-        </p>
+        <p className="text-xs text-slate-400 mt-6 text-center">Need help? {CONTACT.email}</p>
       </div>
     </div>
   );

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { User } from 'firebase/auth';
 import { CheckCircle, Download, Eye, PencilLine, Printer, UserPlus } from 'lucide-react';
 import { toJpeg } from 'html-to-image';
 import { jsPDF } from 'jspdf';
@@ -51,7 +50,7 @@ async function waitForImages(root: HTMLElement) {
   );
 }
 
-export default function Consultation(_props: { user?: User }) {
+export default function Consultation() {
   // Kept only in memory: Kenil prints the record in the office and hands it to the patient.
   const [data, setData] = useState<PrescriptionData>(createInitialPrescription);
   const [view, setView] = useState<'edit' | 'preview'>('edit');
