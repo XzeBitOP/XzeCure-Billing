@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { CheckCircle, Download, Eye, PencilLine, Printer, UserPlus } from 'lucide-react';
-import { toJpeg } from 'html-to-image';
-import { jsPDF } from 'jspdf';
+import { Download, Eye, PencilLine, Printer, UserPlus } from 'lucide-react';
 import { createInitialPrescription, hasPatientContent, nextPatientFrom, PrescriptionData } from './components/emr/types';
 import EMRForm from './components/emr/EMRForm';
 import PDFPreview from './components/emr/PDFPreview';
@@ -10,18 +8,53 @@ import { useClinicalAssist } from './components/emr/useClinicalAssist';
 /** Older versions kept an auto-saved draft here. This page no longer saves anything. */
 const LEGACY_DRAFT_KEY = 'xzecure_emr_draft';
 
-/** A4 at 96 dpi is 794 × 1123 px. Print with no browser margins so the record fills the page. */
-const A4_PX = 1123;
-/** A record that overflows A4 by up to this much is scaled down onto one page instead of spilling a few lines. */
-const FIT_LIMIT = 1.45;
-const PRINT_CSS = `.rx-print-root { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+/** A4 at 96 dpi is 794 × 1123 px. Page 1 keeps a 10 mm bottom margin for the page number, leaving about 1085 px. */
+const PAGE1_PX = 1085;
+/** A record that overflows page 1 by only a few lines (up to 15%) is scaled down onto one page; longer records flow onto page 2. */
+const FIT_LIMIT = 1.15;
+
+/** Text for a CSS @page margin box: quotes and backslashes escaped, no line breaks. */
+function cssString(text: string) {
+  return `"${text.replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ').slice(0, 120)}"`;
+}
+
+/**
+ * Print / Save-as-PDF layout. The browser prints the real HTML, so the PDF keeps sharp, selectable text.
+ * - Page 1: the full letterhead. Pages 2+: a compact running header (practice, patient, record ID, date).
+ * - Every page: "Page X of Y" at the bottom.
+ * - Sections are kept whole; a long medicines table may continue on the next page, with its header row repeated.
+ */
+function printCss(data: PrescriptionData) {
+  const org = (data.organization.name || 'Clinical Record').replace(/\s*home\s*health\s*care/gi, '').trim() || 'Clinical Record';
+  const left = cssString(`${org} · Home Visit Record`);
+  const right = cssString([data.patient.name.trim(), data.id, data.date].filter(Boolean).join(' · '));
+  const box = 'font-family: Inter, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 8pt; color: #475569;';
+  return `.rx-print-root { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
 @media print {
-  @page { size: A4; margin: 0; }
+  @page {
+    size: A4;
+    margin: 12mm 0 10mm 0;
+    @top-left { content: ${left}; ${box} font-weight: 700; color: #1e3a8a; padding-left: 8.5mm; vertical-align: bottom; padding-bottom: 2.5mm; border-bottom: 0.6pt solid #1e40af; }
+    @top-right { content: ${right}; ${box} padding-right: 8.5mm; vertical-align: bottom; padding-bottom: 2.5mm; border-bottom: 0.6pt solid #1e40af; }
+    @bottom-center { content: "Page " counter(page) " of " counter(pages); ${box} }
+  }
+  @page :first {
+    margin-top: 0;
+    @top-left { content: none; }
+    @top-right { content: none; }
+  }
   html, body { background: #fff !important; }
   .rx-print-root { position: static; visibility: visible; }
-  .rx-print-root #rx-print { zoom: var(--rx-fit, 1); min-height: calc(296mm / var(--rx-fit, 1)) !important; }
-  .rx-print-root #rx-print > div > div { break-inside: avoid; }
+  .rx-print-root #rx-print { zoom: var(--rx-fit, 1); min-height: calc(286mm / var(--rx-fit, 1)) !important; }
+  .rx-print-root .rx-head,
+  .rx-print-root .rx-body > div,
+  .rx-print-root #rx-print > div:last-child { break-inside: avoid; }
+  .rx-print-root .rx-body > .rx-meds { break-inside: auto; }
+  .rx-print-root .rx-body h4 { break-after: avoid; }
+  .rx-print-root .rx-meds thead { display: table-header-group; }
+  .rx-print-root .rx-meds tr { break-inside: avoid; }
 }`;
+}
 
 /** Natural content height of a rendered record, ignoring its A4 min-height. */
 function contentHeight(el: HTMLElement) {
@@ -32,7 +65,7 @@ function contentHeight(el: HTMLElement) {
 }
 
 function fitScale(height: number) {
-  return height > A4_PX && height <= A4_PX * FIT_LIMIT ? (A4_PX - 2) / height : 1;
+  return height > PAGE1_PX && height <= PAGE1_PX * FIT_LIMIT ? (PAGE1_PX - 2) / height : 1;
 }
 
 async function waitForImages(root: HTMLElement) {
@@ -50,12 +83,12 @@ async function waitForImages(root: HTMLElement) {
   );
 }
 
-export default function Consultation() {
+export default function Consultation({ initialData }: { initialData?: PrescriptionData } = {}) {
   // Kept only in memory: Kenil prints the record in the office and hands it to the patient.
-  const [data, setData] = useState<PrescriptionData>(createInitialPrescription);
+  // initialData is only used by the local preview harness; the staff app passes nothing.
+  const [data, setData] = useState<PrescriptionData>(() => initialData ?? createInitialPrescription());
   const [view, setView] = useState<'edit' | 'preview'>('edit');
-  const [pdfState, setPdfState] = useState<'idle' | 'generating' | 'done'>('idle');
-  const captureRef = useRef<HTMLDivElement>(null);
+  const [pdfState, setPdfState] = useState<'idle' | 'generating'>('idle');
   const printRef = useRef<HTMLDivElement>(null);
   const [printFit, setPrintFit] = useState(1);
 
@@ -92,52 +125,37 @@ export default function Consultation() {
 
   const print = () => window.print();
 
+  /**
+   * Save as PDF: opens the print window on the same A4 layout as Print, with the file name filled in.
+   * The browser writes real text into the PDF (sharp, selectable, searchable), not a picture of the page.
+   */
   const downloadPdf = async () => {
     if (pdfState === 'generating') return;
     setPdfState('generating');
-    try {
-      // Let React mount the off-screen copy, then wait for its images.
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const element = captureRef.current?.querySelector<HTMLElement>('#rx-capture');
-      if (!element) throw new Error('Preview not ready');
-      await waitForImages(element);
-      const dataUrl = await toJpeg(element, { quality: 0.95, pixelRatio: 2, backgroundColor: '#ffffff' });
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const imgWidth = 210;
-      const pageHeight = 297;
-      const imgHeight = (element.offsetHeight * imgWidth) / element.offsetWidth;
-      if (fitScale(contentHeight(element)) < 1) {
-        // Slight overflow: shrink onto one page rather than cutting a few lines onto page 2.
-        const w = (imgWidth * pageHeight) / imgHeight;
-        pdf.addImage(dataUrl, 'JPEG', (imgWidth - w) / 2, 0, w, pageHeight);
-      } else {
-        let heightLeft = imgHeight;
-        let position = 0;
-        pdf.addImage(dataUrl, 'JPEG', 0, position, imgWidth, imgHeight);
-        heightLeft -= pageHeight;
-        while (heightLeft > 1) {
-          position = heightLeft - imgHeight;
-          pdf.addPage();
-          pdf.addImage(dataUrl, 'JPEG', 0, position, imgWidth, imgHeight);
-          heightLeft -= pageHeight;
-        }
-      }
-      const safeName = (data.patient.name.trim() || 'Patient').replace(/[^\w.-]+/g, '_');
-      pdf.save(`${safeName}_${data.date.replace(/-/g, '')}_${data.id}.pdf`);
-      setPdfState('done');
-      setTimeout(() => setPdfState('idle'), 2500);
-    } catch (error) {
-      console.error('PDF generation failed:', error);
-      alert('Could not create the PDF. Try Print instead, or try again.');
-      setPdfState('idle');
-    }
+    const el = printRef.current?.querySelector<HTMLElement>('#rx-print');
+    if (el) await waitForImages(el);
+    const previousTitle = document.title;
+    const safeName = (data.patient.name.trim() || 'Patient').replace(/[^\w.-]+/g, '_');
+    document.title = `${safeName}_${data.date.replace(/-/g, '')}_${data.id}`;
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    window.print();
+    setPdfState('idle');
+    // Some mobile browsers never fire afterprint; put the tab title back after a minute anyway.
+    setTimeout(restore, 60000);
   };
 
   const btn = 'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 sm:px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-50';
 
   return (
     <div className="min-h-screen bg-slate-100 print:min-h-0 print:bg-white">
-      <style>{PRINT_CSS}</style>
+      <style>{printCss(data)}</style>
 
       {/* Screen only */}
       <div className="print:hidden">
@@ -174,9 +192,6 @@ export default function Consultation() {
               <span className="sm:hidden">New</span>
             </button>
             <div className="ml-auto flex items-center gap-2">
-              {pdfState === 'done' && (
-                <span className="hidden sm:inline-flex items-center gap-1 text-sm font-bold text-green-700"><CheckCircle className="w-4 h-4" aria-hidden="true" /> PDF saved</span>
-              )}
               <button
                 type="button"
                 onClick={() => setView((v) => (v === 'edit' ? 'preview' : 'edit'))}
@@ -188,13 +203,13 @@ export default function Consultation() {
               <button type="button" onClick={print} className={`${btn} bg-slate-900 text-white hover:bg-black`} title="Print an A4 copy (Ctrl/Cmd + P)">
                 <Printer className="w-4 h-4" aria-hidden="true" /> Print
               </button>
-              <button type="button" onClick={downloadPdf} disabled={pdfState === 'generating'} className={`${btn} bg-green-600 text-white hover:bg-green-700`}>
+              <button type="button" onClick={downloadPdf} disabled={pdfState === 'generating'} className={`${btn} bg-green-600 text-white hover:bg-green-700`} title="Opens the print window: choose Save as PDF. Sharp, selectable text.">
                 {pdfState === 'generating' ? (
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
                 ) : (
                   <Download className="w-4 h-4" aria-hidden="true" />
                 )}
-                <span className="hidden sm:inline">{pdfState === 'generating' ? 'Creating PDF…' : 'Download PDF'}</span>
+                <span className="hidden sm:inline">{pdfState === 'generating' ? 'Opening…' : 'Save as PDF'}</span>
                 <span className="sm:hidden">PDF</span>
               </button>
             </div>
@@ -206,13 +221,6 @@ export default function Consultation() {
       <div ref={printRef} className="rx-print-root" aria-hidden="true" style={{ '--rx-fit': printFit } as CSSProperties}>
         <PDFPreview data={data} id="rx-print" />
       </div>
-
-      {/* Off-screen copy used to build the PDF file. */}
-      {pdfState === 'generating' && (
-        <div ref={captureRef} aria-hidden="true" style={{ position: 'fixed', left: '-10000px', top: 0, width: '794px', pointerEvents: 'none' }}>
-          <PDFPreview data={data} id="rx-capture" />
-        </div>
-      )}
     </div>
   );
 }

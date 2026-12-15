@@ -11,7 +11,7 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
     <div id={id} className="bg-white mx-auto text-black flex flex-col" style={{ width: '794px', minHeight: '1123px', padding: '0' }}>
       
       {/* Header */}
-      <div className="flex justify-between items-start gap-6 border-b-2 border-blue-800 pb-3 mb-3 pt-6 px-8">
+      <div className="rx-head flex justify-between items-start gap-6 border-b-2 border-blue-800 pb-3 mb-3 pt-6 px-8">
         <div className="flex items-center gap-4 min-w-0">
           {isXzeCure && data.organization.logoUrl && (
             <img src={data.organization.logoUrl} alt="Logo" className="h-[72px] w-auto max-w-[110px] shrink-0 object-contain" />
@@ -37,7 +37,7 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
         </div>
       </div>
 
-      <div className="px-8 pb-6 space-y-3">
+      <div className="rx-body px-8 pb-6 space-y-3">
         
         {/* Doctor: printed only when a name or designation was entered, and only here (the stamp area stays blank). */}
         {(docName || docDesignation || data.doctor.treatingName || data.doctor.referredByName) && (
@@ -156,7 +156,7 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
 
         {/* Medications */}
         {data.medications.some(m => m.name) && (
-          <div className="mb-2">
+          <div className="rx-meds mb-2">
             <h4 className="font-bold text-lg text-blue-900 border-b-2 border-gray-300 mb-2 mt-4 flex items-center gap-1">
               <span className="font-serif italic text-2xl pr-1">Rx</span> Medications
             </h4>
