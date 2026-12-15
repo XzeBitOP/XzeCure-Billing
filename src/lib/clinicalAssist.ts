@@ -1,7 +1,7 @@
 import type { PrescriptionData } from '../components/emr/types';
 
 export type ExamSystem = 'general' | 'cvs' | 'rs' | 'cns' | 'abdomen' | 'local';
-export type AssistMode = 'full' | 'polish';
+export type AssistMode = 'full' | 'polish' | 'advice';
 export type InvestigationCategory = 'Blood' | 'Imaging' | 'ECG/Other';
 
 export type AssistResult = {
@@ -10,6 +10,8 @@ export type AssistResult = {
   suggested_examinations: Array<{ name: string; detail: string; system: ExamSystem }>;
   suggested_investigations: Array<{ name: string; category: InvestigationCategory; rationale: string }>;
   red_flags: string[];
+  patient_advice: string[];
+  follow_up: string;
 };
 
 export class AssistError extends Error {
@@ -22,7 +24,8 @@ export class AssistError extends Error {
 
 /**
  * Only clinical context leaves the browser: age, sex, complaints, history, vitals, weight/height.
- * No name, phone, address or date of birth is sent.
+ * No name, phone, address or date of birth is sent. "Suggest advice & follow-up" also sends the doctor's
+ * diagnosis, medicine names (no doses) and investigations, so the advice matches the plan.
  */
 export function assistPayload(data: PrescriptionData, mode: AssistMode) {
   return {
@@ -35,6 +38,14 @@ export function assistPayload(data: PrescriptionData, mode: AssistMode) {
     weightKg: data.patient.weightKg,
     heightFeet: data.patient.heightFeet,
     heightInches: data.patient.heightInches,
+    plan:
+      mode === 'advice'
+        ? {
+            diagnosis: [data.diagnosis.primary, data.diagnosis.secondary, data.diagnosis.differential].map((d) => d.trim()).filter(Boolean).join('; '),
+            medicines: data.medications.map((m) => m.name.trim()).filter(Boolean),
+            investigations: data.investigations,
+          }
+        : undefined,
   };
 }
 
@@ -50,7 +61,7 @@ export async function requestClinicalAssist(data: PrescriptionData, mode: Assist
     });
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') throw err;
-    throw new AssistError('Could not reach the AI service. Check the internet connection and try again.', 0);
+    throw new AssistError('Could not reach the AI service. Your notes are safe: check the internet connection and try again when ready.', 0);
   }
   const body = (await res.json().catch(() => null)) as { ok?: boolean; result?: AssistResult; error?: string } | null;
   if (!res.ok || !body?.ok || !body.result) {

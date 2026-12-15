@@ -9,7 +9,8 @@
  *   /api/staff-auth, and we check its HMAC signature and expiry here.
  * - Same-origin requests only, plus a small in-memory rate limit.
  * - OPENROUTER_API_KEY stays on the server. If it is missing, we return 503 and the page still works.
- * - Only clinical context is sent (age, sex, complaints, history, vitals, weight/height).
+ * - Only clinical context is sent (age, sex, complaints, history, vitals, weight/height; in advice mode
+ *   also the doctor's diagnosis, medicine names and investigations).
  *   No patient name, phone, address, or date of birth.
  *
  * Self-contained on purpose (no local imports) so the serverless bundle has nothing to trace.
@@ -39,12 +40,12 @@ function investigationCategory(raw: unknown, name: string): InvestigationCategor
   const c = String(raw || '').toLowerCase();
   const n = name.toLowerCase();
   if (/imag|radio|x-?ray|ct|mri|ultra|usg|doppler|echo|scan/.test(c) || /x-?ray|\bct\b|mri|ultra|usg|doppler|echo|scan/.test(n)) return 'Imaging';
-  if (/ecg|ekg|other|urine|abg|pft|culture/.test(c) || /\becg\b|\bekg\b|urine|\babg\b|blood gas|spirometr|nerve conduction|\bncs\b|\bpft\b/.test(n)) return 'ECG/Other';
+  if (/ecg|ekg|other|urine|abg|pft|culture/.test(c) || /\becg\b|\bekg\b|urine|\babg\b|blood gas|spirometr|nerve conduction|\bncs\b|\bpft\b|sputum|swab|stool/.test(n)) return 'ECG/Other';
   return 'Blood';
 }
 type ExamSystem = (typeof EXAM_SYSTEMS)[number];
 
-export type AssistMode = 'full' | 'polish';
+export type AssistMode = 'full' | 'polish' | 'advice';
 
 export type AssistInput = {
   mode: AssistMode;
@@ -56,6 +57,8 @@ export type AssistInput = {
   weightKg: string;
   heightFeet: string;
   heightInches: string;
+  /** Advice mode only: what the doctor has already decided (clinical text only, no identifiers). */
+  plan: { diagnosis: string; medicines: string[]; investigations: string };
 };
 
 export type AssistResult = {
@@ -64,6 +67,10 @@ export type AssistResult = {
   suggested_examinations: Array<{ name: string; detail: string; system: ExamSystem }>;
   suggested_investigations: Array<{ name: string; category: InvestigationCategory; rationale: string }>;
   red_flags: string[];
+  /** Advice mode: short patient-friendly advice lines the doctor can edit, then apply. */
+  patient_advice: string[];
+  /** Advice mode: one line of follow-up wording. */
+  follow_up: string;
 };
 
 const VITAL_KEYS = ['bp', 'pulse', 'rr', 'temp', 'spo2', 'rbs', 'pain', 'gcs'] as const;
@@ -83,9 +90,15 @@ function str(value: unknown, max: number): string {
 export function sanitizeInput(raw: unknown): AssistInput | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Add the complaints first.' };
   const r = raw as Record<string, unknown>;
-  const mode: AssistMode = r.mode === 'polish' ? 'polish' : 'full';
+  const mode: AssistMode = r.mode === 'polish' ? 'polish' : r.mode === 'advice' ? 'advice' : 'full';
   const complaints = str(r.complaints, 2000);
   if (!complaints) return { error: 'Add the brief complaints first, then ask for suggestions.' };
+  const pl = (r.plan && typeof r.plan === 'object' ? r.plan : {}) as Record<string, unknown>;
+  const plan = {
+    diagnosis: mode === 'advice' ? str(pl.diagnosis, 600) : '',
+    medicines: mode === 'advice' && Array.isArray(pl.medicines) ? pl.medicines.map((m) => str(m, 80)).filter(Boolean).slice(0, 15) : [],
+    investigations: mode === 'advice' ? str(pl.investigations, 600) : '',
+  };
   const h = (r.history && typeof r.history === 'object' ? r.history : {}) as Record<string, unknown>;
   const conditions = Array.isArray(h.conditions)
     ? h.conditions.map((c) => str(c, 60)).filter(Boolean).slice(0, 30)
@@ -106,6 +119,7 @@ export function sanitizeInput(raw: unknown): AssistInput | { error: string } {
     weightKg: str(r.weightKg, 10),
     heightFeet: str(r.heightFeet, 4),
     heightInches: str(r.heightInches, 4),
+    plan,
   };
 }
 
@@ -124,6 +138,9 @@ export function buildUserPrompt(input: AssistInput): string {
   const hist = [input.history.conditions.join(', '), input.history.additional].filter(Boolean).join('; ');
   lines.push(`Past history: ${hist || 'not given'}`);
   lines.push(`Brief complaints as typed by the doctor: """${input.complaints}"""`);
+  if (input.plan.diagnosis) lines.push(`Doctor's working diagnosis: ${input.plan.diagnosis}`);
+  if (input.plan.medicines.length) lines.push(`Medicines the doctor has prescribed (names only): ${input.plan.medicines.join(', ')}`);
+  if (input.plan.investigations) lines.push(`Investigations the doctor has advised: ${input.plan.investigations}`);
   return lines.join('\n');
 }
 
@@ -136,6 +153,13 @@ Rules:
 - Do not suggest medicines or doses.`;
 
 export function systemPrompt(mode: AssistMode): string {
+  if (mode === 'advice') {
+    return `${SHARED_RULES}
+Task: draft the patient-facing advice and follow-up wording for the printed consultation note. The doctor will read, edit and decide.
+1. "patient_advice": 3 to 5 short lines in simple, polite English a patient and family can follow at home (fluids and diet, rest and activity, how to monitor, what to avoid). Each line under 18 words. Tie them to the complaints and the doctor's working diagnosis. Do not name new medicines, doses or brands; you may say "take the prescribed medicines as advised".
+2. "follow_up": ONE line of follow-up wording: when to review (for example "after 3 days") and with which reports if investigations were advised, plus the 1 to 3 most important warning signs that need earlier review or an emergency visit. Under 40 words.
+JSON shape: {"patient_advice":["string"],"follow_up":"string"}`;
+  }
   if (mode === 'polish') {
     return `${SHARED_RULES}
 Task: rewrite the doctor's brief complaints into clear, proper clinical wording for the "Presenting complaints" section.
@@ -215,9 +239,56 @@ export function normalizeResult(raw: unknown, mode: AssistMode): AssistResult | 
     })
     .filter((v) => v.name)
     .slice(0, 6);
-  if (mode === 'polish') return refined ? { refined_complaints: refined, suggested_diagnoses: [], suggested_examinations: [], suggested_investigations: [], red_flags: [] } : null;
+  const advRaw = Array.isArray(r.patient_advice) ? r.patient_advice : typeof r.patient_advice === 'string' ? r.patient_advice.split(/\n+/) : [];
+  const seenAdvice = new Set<string>();
+  const patient_advice = advRaw
+    .map((a) => clip(a, 200).replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter((a) => {
+      const k = a.toLowerCase();
+      if (!a || seenAdvice.has(k)) return false;
+      seenAdvice.add(k);
+      return true;
+    })
+    .slice(0, 5);
+  const follow_up = clip(r.follow_up ?? r.followUp, 300).replace(/\s*\n+\s*/g, ' ');
+  const empty: AssistResult = { refined_complaints: '', suggested_diagnoses: [], suggested_examinations: [], suggested_investigations: [], red_flags: [], patient_advice: [], follow_up: '' };
+  if (mode === 'polish') return refined ? { ...empty, refined_complaints: refined } : null;
+  if (mode === 'advice') return patient_advice.length || follow_up ? { ...empty, patient_advice, follow_up } : null;
   if (!refined && suggested_diagnoses.length === 0 && suggested_examinations.length === 0) return null;
-  return { refined_complaints: refined, suggested_diagnoses, suggested_examinations, suggested_investigations, red_flags };
+  return { ...empty, refined_complaints: refined, suggested_diagnoses, suggested_examinations, suggested_investigations, red_flags };
+}
+
+/** Medicine doses are never suggested. Catches "500 mg", "5 ml", "1 g", "10 units", but not lab values such as "212 mg/dL" or "12 g/dL". */
+const DOSE_PATTERN = /\b\d+(?:\.\d+)?\s?(?:mg|mcg|ml|g|gm|iu|units?)\b(?!\s*\/)/i;
+
+/**
+ * Check a normalised result before the doctor sees it. Returns the problem in plain words
+ * (sent back to the model on the one retry), or null when the result is usable.
+ */
+export function validateResult(result: AssistResult, input: AssistInput): string | null {
+  if (input.mode === 'polish') {
+    if (!result.refined_complaints) return 'refined_complaints was empty';
+    if (result.refined_complaints.length > input.complaints.length * 4 + 300) return 'refined_complaints added far more than was typed; keep only the given complaints';
+    return null;
+  }
+  if (input.mode === 'advice') {
+    if (result.patient_advice.length < 2) return 'patient_advice needs 3 to 5 short lines';
+    if (!result.follow_up) return 'follow_up was empty';
+    if ([...result.patient_advice, result.follow_up].some((t) => DOSE_PATTERN.test(t))) return 'it included a medicine dose; never give doses';
+    return null;
+  }
+  if (!result.refined_complaints) return 'refined_complaints was empty';
+  if (result.suggested_diagnoses.length < 2) return 'suggested_diagnoses needs 3 to 5 items';
+  if (result.suggested_examinations.length < 2) return 'suggested_examinations needs 4 to 6 items';
+  if (result.suggested_investigations.length < 1) return 'suggested_investigations needs 4 to 6 items';
+  const texts = [
+    ...result.suggested_diagnoses.map((d) => d.rationale),
+    ...result.suggested_examinations.map((e) => e.detail),
+    ...result.suggested_investigations.map((v) => v.rationale),
+    ...result.red_flags,
+  ];
+  if (texts.some((t) => DOSE_PATTERN.test(t))) return 'it included a medicine dose; never give doses';
+  return null;
 }
 
 // ---------- request guards ----------
@@ -295,7 +366,9 @@ function verifyStaff(request: Request): { ok: true; user: string } | { ok: false
 
 // ---------- OpenRouter ----------
 
-async function callModel(apiKey: string, models: string[], input: AssistInput, signal: AbortSignal): Promise<string | null> {
+type ChatMessage = { role: 'assistant' | 'user'; content: string };
+
+async function callModel(apiKey: string, models: string[], input: AssistInput, signal: AbortSignal, followUp: ChatMessage[] = []): Promise<string | null> {
   const mode = input.mode;
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
@@ -306,16 +379,18 @@ async function callModel(apiKey: string, models: string[], input: AssistInput, s
       model: models[0],
       stream: false,
       temperature: 0.2,
-      max_tokens: mode === 'polish' ? 400 : 1800,
+      max_tokens: mode === 'polish' ? 400 : mode === 'advice' ? 700 : 1800,
       messages: [
         { role: 'system', content: systemPrompt(mode) },
         { role: 'user', content: buildUserPrompt(input) },
+        ...followUp,
       ],
     };
     if (models.length > 1) body.models = models.slice(1);
     // Nemotron is a reasoning model: left alone it can spend the whole token budget thinking and return
     // empty content. Turning reasoning off gives valid JSON in a few seconds.
-    if (/nemotron/i.test(models[0])) body.reasoning = { enabled: false };
+    // This also applies when OpenRouter routes to Nemotron as the fallback inside the first request.
+    if (models.some((m) => /nemotron/i.test(m))) body.reasoning = { enabled: false };
     const res = await fetch(OPENROUTER_URL, {
       method: 'POST',
       signal: timeout.signal,
@@ -333,7 +408,9 @@ async function callModel(apiKey: string, models: string[], input: AssistInput, s
     }
     const data = (await res.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown } }> } | null;
     const content = data?.choices?.[0]?.message?.content;
-    return typeof content === 'string' && content.trim() ? content : null;
+    if (typeof content === 'string' && content.trim()) return content;
+    console.error('clinical-assist empty reply');
+    return null;
   } catch (err) {
     console.error('clinical-assist upstream error', err instanceof Error ? err.name : 'error');
     return null;
@@ -383,20 +460,40 @@ export async function handleAssist(request: Request): Promise<Response> {
   const input = sanitizeInput(parsed);
   if ('error' in input) return json({ error: input.error }, 400);
 
+  const outcome = await runAssist(apiKey, input, request.signal ?? new AbortController().signal);
+  if (outcome.ok) return json({ ok: true, mode: input.mode, result: outcome.result });
+  return json({ error: GENTLE_FAILURE, code: 'unavailable' }, 502);
+}
+
+export const GENTLE_FAILURE = 'AI suggestions are not available just now. Your notes are safe and unchanged: please carry on as usual, and try again in a minute if you like.';
+
+/**
+ * Ask the model, validate the reply, and retry once with the problem explained.
+ * If the primary model (with OpenRouter's fallback routing) still gives nothing usable, try the fallback model alone.
+ * Exported so a local preview server can run the same logic without the staff cookie.
+ */
+export async function runAssist(apiKey: string, input: AssistInput, signal: AbortSignal): Promise<{ ok: true; result: AssistResult; attempts: number } | { ok: false; attempts: number }> {
   const { primary, fallback } = resolveModels();
-  const attempts: string[][] = fallback ? [[primary, fallback], [fallback]] : [[primary]];
-  for (const models of attempts) {
-    if (request.signal?.aborted) break;
-    const signal = request.signal ?? new AbortController().signal;
-    let text = await callModel(apiKey, models, input, signal);
-    // The model occasionally returns text that is not valid JSON; retry this attempt once.
-    if (text && !extractJsonObject(text) && !signal.aborted) text = await callModel(apiKey, models, input, signal);
-    if (!text) continue;
-    const result = normalizeResult(extractJsonObject(text), input.mode);
-    if (result) return json({ ok: true, mode: input.mode, result });
-    console.error('clinical-assist could not parse model JSON');
+  const groups: string[][] = fallback ? [[primary, fallback], [fallback]] : [[primary]];
+  let attempts = 0;
+  for (const models of groups) {
+    let followUp: ChatMessage[] = [];
+    for (let round = 0; round < 2; round++) {
+      if (signal.aborted) return { ok: false, attempts };
+      attempts++;
+      const text = await callModel(apiKey, models, input, signal, followUp);
+      if (!text) break; // upstream error or timeout: move on to the next model group
+      const result = normalizeResult(extractJsonObject(text), input.mode);
+      const problem = result ? validateResult(result, input) : 'the reply was not one valid JSON object in the requested shape';
+      if (result && !problem) return { ok: true, result, attempts };
+      console.error('clinical-assist reply rejected:', problem);
+      followUp = [
+        { role: 'assistant', content: text.slice(0, 4000) },
+        { role: 'user', content: `That reply could not be used because ${problem}. Reply again with ONE valid JSON object only, in exactly the requested shape, following every rule.` },
+      ];
+    }
   }
-  return json({ error: 'The AI is busy right now. Try again in a moment. Your notes are not affected.' }, 502);
+  return { ok: false, attempts };
 }
 
 export default {
@@ -405,7 +502,7 @@ export default {
       return await handleAssist(request);
     } catch (err) {
       console.error('clinical-assist failed', err instanceof Error ? err.message : 'error');
-      return json({ error: 'AI suggestions failed. Your notes are not affected.' }, 500);
+      return json({ error: GENTLE_FAILURE }, 500);
     }
   },
 };

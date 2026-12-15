@@ -15,11 +15,16 @@ export type AssistState = {
   addedDx: string[];
   addedEx: string[];
   addedInv: string[];
+  /** Editable drafts of the advice / follow-up suggestion. Written to the notes only on Apply. */
+  adviceDraft: string;
+  followDraft: string;
+  appliedAdvice: boolean;
+  appliedFollow: boolean;
   /** Set right after "Apply to complaints" so the doctor can undo it. */
   undo: { previous: string; applied: string } | null;
 };
 
-const INITIAL: AssistState = { status: 'idle', loadingMode: null, error: '', result: null, basedOn: '', addedDx: [], addedEx: [], addedInv: [], undo: null };
+const INITIAL: AssistState = { status: 'idle', loadingMode: null, error: '', result: null, basedOn: '', addedDx: [], addedEx: [], addedInv: [], adviceDraft: '', followDraft: '', appliedAdvice: false, appliedFollow: false, undo: null };
 
 /**
  * State for the AI Clinical Assist panel. Suggestions are only ever written into the record
@@ -28,6 +33,8 @@ const INITIAL: AssistState = { status: 'idle', loadingMode: null, error: '', res
 export function useClinicalAssist(data: PrescriptionData, update: (patch: Partial<PrescriptionData>) => void) {
   const [state, setState] = useState<AssistState>(INITIAL);
   const abortRef = useRef<AbortController | null>(null);
+  /** The last mode asked for, so "Try again" repeats it. */
+  const lastModeRef = useRef<AssistMode>('full');
   const dataRef = useRef(data);
   dataRef.current = data;
 
@@ -37,6 +44,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
       setState((s) => ({ ...s, status: 'error', error: 'Type the brief complaints first, then ask for suggestions.', loadingMode: null }));
       return;
     }
+    lastModeRef.current = mode;
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -47,10 +55,17 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
         const merged: AssistResult =
           mode === 'polish' && s.result
             ? { ...s.result, refined_complaints: result.refined_complaints }
-            : result;
+            : mode === 'advice'
+              ? { ...(s.result ?? result), patient_advice: result.patient_advice, follow_up: result.follow_up }
+              : { ...result, patient_advice: s.result?.patient_advice ?? [], follow_up: s.result?.follow_up ?? '' };
         const fresh = mode === 'full';
+        const advice = mode === 'advice';
         return {
           ...s,
+          adviceDraft: advice ? result.patient_advice.join('\n') : s.adviceDraft,
+          followDraft: advice ? result.follow_up : s.followDraft,
+          appliedAdvice: advice ? false : s.appliedAdvice,
+          appliedFollow: advice ? false : s.appliedFollow,
           status: 'done',
           loadingMode: null,
           result: merged,
@@ -62,7 +77,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
       });
     } catch (err) {
       if ((err as { name?: string })?.name === 'AbortError') return;
-      const message = err instanceof AssistError ? err.message : 'AI suggestions failed. Your notes are not affected.';
+      const message = err instanceof AssistError ? err.message : 'AI suggestions are not available just now. Your notes are safe and unchanged.';
       setState((s) => ({ ...s, status: 'error', loadingMode: null, error: message }));
     }
   }, []);
@@ -107,6 +122,30 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
     [update],
   );
 
+  const retry = useCallback(() => run(lastModeRef.current), [run]);
+
+  const setAdviceDraft = useCallback((adviceDraft: string) => setState((s) => ({ ...s, adviceDraft, appliedAdvice: false })), []);
+  const setFollowDraft = useCallback((followDraft: string) => setState((s) => ({ ...s, followDraft, appliedFollow: false })), []);
+
+  /** Adds the (possibly edited) advice lines under Suggested Treatment, keeping what is already typed. */
+  const applyAdvice = useCallback(() => {
+    const lines = state.adviceDraft.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return;
+    const adv = dataRef.current.advice;
+    const text = lines.reduce((acc, l) => appendLine(acc, `• ${l.replace(/^[•\-*]\s*/, '')}`), adv.text);
+    update({ advice: { ...adv, text } });
+    setState((s) => ({ ...s, appliedAdvice: true }));
+  }, [state.adviceDraft, update]);
+
+  /** Puts the (possibly edited) follow-up wording into Follow-up notes, keeping what is already typed. */
+  const applyFollowUp = useCallback(() => {
+    const wording = state.followDraft.trim();
+    if (!wording) return;
+    const fu = dataRef.current.followUp;
+    update({ followUp: { ...fu, notes: appendLine(fu.notes, wording, ' ') } });
+    setState((s) => ({ ...s, appliedFollow: true }));
+  }, [state.followDraft, update]);
+
   const reset = useCallback(() => {
     abortRef.current?.abort();
     setState(INITIAL);
@@ -116,7 +155,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
   const canUndo = !!state.undo && data.complaints === state.undo.applied;
   const stale = state.status === 'done' && !!state.basedOn && state.basedOn !== data.complaints && !canUndo;
 
-  return { state, run, applyComplaints, undoComplaints, addDiagnosis, addExamination, addInvestigation, reset, canUndo, stale };
+  return { state, run, retry, applyComplaints, undoComplaints, addDiagnosis, addExamination, addInvestigation, setAdviceDraft, setFollowDraft, applyAdvice, applyFollowUp, reset, canUndo, stale };
 }
 
 export type ClinicalAssist = ReturnType<typeof useClinicalAssist>;
