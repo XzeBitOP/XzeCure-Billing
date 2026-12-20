@@ -5,16 +5,20 @@ import SectionOrganization from './SectionOrganization';
 import SectionDoctor, { SectionOtherDoctors } from './SectionDoctor';
 import SectionVisitPatient from './SectionVisitPatient';
 import SectionClinical from './SectionClinical';
-import { SectionDiagnosis, SectionImages, SectionProcedures } from './SectionImagesDiag';
+import { SectionDiagnosis, SectionProcedures } from './SectionImagesDiag';
+import SectionClinicalMedia from './SectionClinicalMedia';
 import SectionMedications from './SectionMedications';
 import { SectionInvestigationsAdvice, SectionManagement, SectionPlan, SectionRemarks } from './SectionFooter';
 import ClinicalAssistPanel from './ClinicalAssistPanel';
 import type { ClinicalAssist } from './useClinicalAssist';
+import LiveClinicalPanel from './LiveClinicalPanel';
+import type { LiveClinical } from './useLiveClinical';
 
 type Props = {
   data: PrescriptionData;
   update: (data: Partial<PrescriptionData>) => void;
   assist?: ClinicalAssist;
+  live?: LiveClinical;
 };
 
 function PracticeCard({ data, update }: Props) {
@@ -39,7 +43,7 @@ function PracticeCard({ data, update }: Props) {
   );
 }
 
-export default function EMRForm({ data, update, assist }: Props) {
+export default function EMRForm({ data, update, assist, live }: Props) {
   const hasComplaints = !!data.complaints.trim();
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-4 pb-32">
@@ -53,20 +57,28 @@ export default function EMRForm({ data, update, assist }: Props) {
             update={update}
             onPolishComplaints={assist ? () => assist.run('polish') : undefined}
             polishing={assist?.state.loadingMode === 'polish'}
-            afterComplaints={assist && <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} className="xl:hidden" />}
+            afterComplaints={
+              (assist || live) && (
+                <div className="space-y-3 xl:hidden">
+                  {live && <LiveClinicalPanel live={live} />}
+                  {assist && <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />}
+                </div>
+              )
+            }
           />
+          <SectionClinicalMedia data={data} update={update} />
           <SectionDiagnosis data={data} update={update} />
           <SectionMedications data={data} update={update} />
           <SectionInvestigationsAdvice data={data} update={update} />
           <SectionManagement data={data} update={update} />
           <SectionPlan data={data} update={update} />
           <SectionProcedures data={data} update={update} />
-          <SectionImages data={data} update={update} />
           <SectionRemarks data={data} update={update} />
         </div>
-        {assist && (
-          <aside className="hidden xl:block xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto">
-            <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />
+        {(assist || live) && (
+          <aside className="hidden xl:block xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto space-y-3">
+            {live && <LiveClinicalPanel live={live} />}
+            {assist && <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />}
           </aside>
         )}
       </div>

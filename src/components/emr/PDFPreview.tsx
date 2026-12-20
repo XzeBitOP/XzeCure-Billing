@@ -249,19 +249,37 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
           </div>
         </div>
         
-        {/* Images */}
+        {/* Clinical images with the doctor's finalized descriptions. Each photo + caption stays together on one page. */}
         {data.images.length > 0 && (
-          <div className="mt-8 border-t border-gray-300 pt-6 px-4">
-            <h4 className="font-bold text-sm text-blue-900 mb-4">Clinical Images</h4>
-            <div className="grid grid-cols-2 gap-4">
-              {data.images.map(img => (
-                <div key={img.id} className="border border-gray-200 p-2 rounded">
-                  <img src={img.url} alt={img.caption} className="w-full h-48 object-cover rounded mb-2" />
-                  {img.caption && <p className="font-bold text-sm text-gray-800">{img.caption}</p>}
-                  {img.site && <p className="text-xs text-gray-500">Site: {img.site}</p>}
-                </div>
-              ))}
+          <div className="mt-6 border-t border-gray-300 pt-4 px-2">
+            <h4 className="font-bold text-sm text-blue-900 mb-3">Clinical Examination Findings (Visual)</h4>
+            <div className={`grid gap-4 ${data.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {data.images.map((img, idx) => {
+                const description = (img.description || '').trim();
+                const legacy = [img.caption, img.site ? `Site: ${img.site}` : '', img.notes].map((x) => (x || '').trim()).filter(Boolean).join(' · ');
+                return (
+                  <div key={img.id} className={`rx-media-item border border-gray-200 rounded-lg p-2 bg-white ${data.images.length === 1 ? 'flex gap-4 items-start' : ''}`} style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+                    <div className={`flex items-center justify-center rounded bg-gray-50 overflow-hidden ${data.images.length === 1 ? 'w-[46%] shrink-0' : 'w-full'}`}>
+                      <img src={img.url} alt={`Clinical image ${idx + 1}`} className={`w-full object-contain ${data.images.length === 1 ? 'max-h-72' : 'h-56'}`} />
+                    </div>
+                    <div className={data.images.length === 1 ? 'flex-1 min-w-0 pt-1' : 'mt-2'}>
+                      <p className="text-xs font-bold text-blue-900">Image {idx + 1}</p>
+                      {legacy && !description && <p className="text-sm text-gray-800">{legacy}</p>}
+                      {description && <p className="text-sm leading-snug text-gray-800">{description}</p>}
+                      {description && legacy && <p className="text-xs text-gray-500 mt-0.5">{legacy}</p>}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+          </div>
+        )}
+
+        {/* Video: only the doctor's finalized text description is printed. The video itself is never attached. */}
+        {data.videoNote?.description?.trim() && (
+          <div className="rx-media-item mt-4 border-t border-gray-300 pt-4 px-2" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+            <h4 className="font-bold text-sm text-blue-900 mb-1">Clinical Examination Video Note</h4>
+            <p className="text-sm leading-snug text-gray-800 whitespace-pre-line">{data.videoNote.description.trim()}</p>
           </div>
         )}
 
