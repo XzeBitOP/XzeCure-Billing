@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/consult-ai.test.mts"
   },
   "dependencies": {
     "html-to-image": "^1.11.13",

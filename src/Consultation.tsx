@@ -4,6 +4,7 @@ import { createInitialPrescription, hasPatientContent, nextPatientFrom, Prescrip
 import EMRForm from './components/emr/EMRForm';
 import PDFPreview from './components/emr/PDFPreview';
 import { useClinicalAssist } from './components/emr/useClinicalAssist';
+import { useLiveClinical } from './components/emr/useLiveClinical';
 
 /** Older versions kept an auto-saved draft here. This page no longer saves anything. */
 const LEGACY_DRAFT_KEY = 'xzecure_emr_draft';
@@ -49,6 +50,8 @@ function printCss(data: PrescriptionData) {
   .rx-print-root .rx-head,
   .rx-print-root .rx-body > div,
   .rx-print-root #rx-print > div:last-child { break-inside: avoid; }
+  .rx-print-root .rx-media-item { break-inside: avoid; page-break-inside: avoid; }
+  .rx-print-root .rx-media-item img { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .rx-print-root .rx-body > .rx-meds { break-inside: auto; }
   .rx-print-root .rx-body h4 { break-after: avoid; }
   .rx-print-root .rx-meds thead { display: table-header-group; }
@@ -113,11 +116,13 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
 
   const updateData = useCallback((updates: Partial<PrescriptionData>) => setData((prev) => ({ ...prev, ...updates })), []);
   const assist = useClinicalAssist(data, updateData);
+  const live = useLiveClinical(data, updateData);
 
   const newPatient = () => {
     if (hasPatientContent(data) && !window.confirm('Start a new patient? This clears the patient and clinical details on screen. Letterhead and doctor details are kept.')) return;
     setData((prev) => nextPatientFrom(prev));
     assist.reset();
+    live.reset();
     setView('edit');
     window.scrollTo({ top: 0 });
     setTimeout(() => document.getElementById('pt-name')?.focus(), 50);
@@ -174,7 +179,7 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
         </div>
 
         {view === 'edit' ? (
-          <EMRForm data={data} update={updateData} assist={assist} />
+          <EMRForm data={data} update={updateData} assist={assist} live={live} />
         ) : (
           <div className="py-6 pb-32 overflow-x-auto flex justify-center bg-slate-200 min-h-screen">
             <div className="origin-top scale-[0.45] sm:scale-[0.62] md:scale-75 lg:scale-90 xl:scale-100 shadow-2xl">

@@ -16,6 +16,15 @@ export interface ClinicalImage {
   caption: string;
   site: string;
   notes: string;
+  /** Doctor-finalized short description (drafted by AI, editable). Printed under the photo. */
+  description?: string;
+}
+
+/** Clinical video: only the doctor-finalized description is kept. The video itself is never stored or printed. */
+export interface ClinicalVideoNote {
+  description: string;
+  /** Clip length in seconds, for the on-screen label only. */
+  durationSec: number;
 }
 
 export interface PrescriptionData {
@@ -62,6 +71,7 @@ export interface PrescriptionData {
     general: string; cvs: string; rs: string; cns: string; abdomen: string; local: string;
   };
   images: ClinicalImage[];
+  videoNote: ClinicalVideoNote;
   diagnosis: { primary: string; secondary: string; differential: string; };
   procedures: { list: string[]; notes: string; };
   medications: Medication[];
@@ -97,6 +107,7 @@ export function createInitialPrescription(): PrescriptionData {
   history: { conditions: [], additional: '' },
   examination: { general: '', cvs: '', rs: '', cns: '', abdomen: '', local: '' },
   images: [],
+  videoNote: { description: '', durationSec: 0 },
   diagnosis: { primary: '', secondary: '', differential: '' },
   procedures: { list: [], notes: '' },
   medications: [{ id: '1', name: '', strength: '', dose: '', frequency: '', route: '', timing: '', duration: '', instructions: '' }],
