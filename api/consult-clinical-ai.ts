@@ -10,7 +10,7 @@
  *   investigations, imaging, and guideline-based medications for the doctor to review.
  *
  * Security / privacy: same staff session cookie, same-origin check as /api/clinical-assist.
- * Only anonymized clinical text is sent to OpenRouter. No patient name, phone, address or DOB.
+ * Only anonymized clinical text is sent to Google AI Studio or OpenRouter. No patient name, phone, address or DOB.
  * Self-contained (no local imports) so the serverless bundle has nothing to trace.
  */
 
@@ -256,6 +256,89 @@ export function normalizeClinicalResult(raw: unknown, input: ClinicalInput): Cli
   return { bloodInvestigations, imaging, medications };
 }
 
+// ---------- Google AI Studio (Gemma 4 direct, native generateContent) ----------
+// Used first when GOOGLE_AI_STUDIO_API_KEY is set, so requests use the clinic's own quota instead of
+// OpenRouter's shared free pool. The key is read from the environment only and is never logged.
+
+export const GOOGLE_MODELS = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemma-4-31b-it', 'gemma-4-26b-a4b-it'] as const;
+const GOOGLE_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+export type ProviderKeys = { google: string; openrouter: string };
+export function readProviderKeys(): ProviderKeys {
+  return {
+    google: (process.env.GOOGLE_AI_STUDIO_API_KEY || '').trim(),
+    openrouter: (process.env.OPENROUTER_API_KEY || '').trim(),
+  };
+}
+
+type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+type GeminiContent = { role: 'user' | 'model'; parts: GeminiPart[] };
+
+/** Convert OpenAI-style chat messages (text or image_url data URLs) into Gemini native contents. */
+export function toGeminiRequest(messages: Array<{ role: string; content: unknown }>): { systemInstruction?: { parts: Array<{ text: string }> }; contents: GeminiContent[] } {
+  const system: string[] = [];
+  const contents: GeminiContent[] = [];
+  for (const m of messages) {
+    const role = m.role === 'assistant' ? 'model' : 'user';
+    if (m.role === 'system') {
+      if (typeof m.content === 'string') system.push(m.content);
+      continue;
+    }
+    const parts: GeminiPart[] = [];
+    if (typeof m.content === 'string') {
+      parts.push({ text: m.content });
+    } else if (Array.isArray(m.content)) {
+      for (const p of m.content as Array<Record<string, unknown>>) {
+        if (p?.type === 'text' && typeof p.text === 'string') parts.push({ text: p.text });
+        else if (p?.type === 'image_url') {
+          const url = (p.image_url as { url?: unknown } | undefined)?.url;
+          const match = typeof url === 'string' ? /^data:(image\/(?:jpeg|jpg|png|webp));base64,([\s\S]+)$/.exec(url.trim()) : null;
+          if (match) parts.push({ inlineData: { mimeType: match[1] === 'image/jpg' ? 'image/jpeg' : match[1], data: match[2].replace(/\s+/g, '') } });
+        }
+      }
+    }
+    if (parts.length) contents.push({ role, parts });
+  }
+  return system.length ? { systemInstruction: { parts: system.map((text) => ({ text })) }, contents } : { contents };
+}
+
+/** Take only the answer parts; Gemma 4 may also return separate "thought" parts, which are dropped. */
+export function geminiAnswerText(data: unknown): string | null {
+  const parts = (data as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown; thought?: unknown }> } }> } | null)?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return null;
+  const text = parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text as string).join('').trim();
+  return text || null;
+}
+
+async function callGoogle(googleKey: string, model: string, messages: Array<{ role: string; content: unknown }>, maxTokens: number, timeoutMs: number, signal: AbortSignal, tag: string): Promise<{ text: string | null; status: number }> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), timeoutMs);
+  const onAbort = () => timeout.abort();
+  signal.addEventListener('abort', onAbort);
+  try {
+    const res = await fetch(GOOGLE_BASE + encodeURIComponent(model) + ':generateContent', {
+      method: 'POST',
+      signal: timeout.signal,
+      headers: { 'x-goog-api-key': googleKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...toGeminiRequest(messages),
+        generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens, responseMimeType: 'application/json' },
+      }),
+    });
+    if (!res.ok) {
+      console.error(tag, 'google ai studio status', model, res.status);
+      return { text: null, status: res.status };
+    }
+    return { text: geminiAnswerText(await res.json().catch(() => null)), status: 200 };
+  } catch (err) {
+    console.error(tag, 'google ai studio error', model, err instanceof Error ? err.name : 'error');
+    return { text: null, status: 0 };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /**
  * Text-only clinical reasoning chain: Gemma 4 31B, then Gemma 4 26B, then Nemotron 3.5.
  * Each step sends that model first with the remaining models as OpenRouter fallbacks.
@@ -322,21 +405,61 @@ async function callModel(apiKey: string, models: string[], input: ClinicalInput,
   }
 }
 
-export async function runClinical(apiKey: string, input: ClinicalInput, signal: AbortSignal): Promise<{ ok: true; result: ClinicalResult; attempts: number; model: string } | { ok: false; attempts: number }> {
+const TOTAL_BUDGET_MS = 54000; // stay under the 60 s function limit
+// Gemini 3 models answer in a few seconds; later Gemma models can be slow or hang under load, so cap them.
+const GOOGLE_ATTEMPT_TIMEOUT_MS = 20000;
+
+/**
+ * Text-only clinical reasoning chain (when GOOGLE_AI_STUDIO_API_KEY is set), tried one after another:
+ *   Google AI Studio gemini-3-flash-preview, gemini-3.1-flash-lite, gemma-4-31b-it, gemma-4-26b-a4b-it;
+ * then OpenRouter Gemma 4 31B free, OpenRouter Gemma 4 26B free, and finally OpenRouter Nemotron 3.5 free.
+ * Each model gets one corrective retry on invalid JSON.
+ */
+export async function runClinical(keys: ProviderKeys | string, input: ClinicalInput, signal: AbortSignal): Promise<{ ok: true; result: ClinicalResult; attempts: number; model: string } | { ok: false; attempts: number }> {
+  const k: ProviderKeys = typeof keys === 'string' ? { google: '', openrouter: keys } : keys;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const base: ChatMessage[] = [
+    { role: 'system', content: systemPrompt(input.mode) },
+    { role: 'user', content: contextLines(input) },
+  ];
   let attempts = 0;
-  for (const models of resolveModels()) {
-    let followUp: ChatMessage[] = [];
-    for (let round = 0; round < 2; round++) {
-      if (signal.aborted) return { ok: false, attempts };
-      attempts++;
-      const text = await callModel(apiKey, models, input, signal, followUp);
-      if (!text) break;
-      const result = normalizeClinicalResult(extractJsonObject(text), input);
-      if (result) return { ok: true, result, attempts, model: models[0] };
-      followUp = [
-        { role: 'assistant', content: text.slice(0, 4000) },
-        { role: 'user', content: 'That reply could not be used because it was not one valid JSON object in the requested shape. Reply again with ONE valid JSON object only, in exactly the requested shape.' },
-      ];
+  const retryMsg = 'That reply could not be used because it was not one valid JSON object in the requested shape. Reply again with ONE valid JSON object only, in exactly the requested shape.';
+  const maxTokens = input.mode === 'differentials' ? 1400 : 1800;
+
+  if (k.google) {
+    google: for (const model of GOOGLE_MODELS) {
+      let followUp: ChatMessage[] = [];
+      for (let round = 0; round < 2; round++) {
+        if (signal.aborted) return { ok: false, attempts };
+        if (deadline - Date.now() < 4000) break google;
+        attempts++;
+        const out = await callGoogle(k.google, model, [...base, ...followUp], maxTokens + 1600, Math.min(GOOGLE_ATTEMPT_TIMEOUT_MS, deadline - Date.now()), signal, 'consult-clinical-ai');
+        if (!out.text) break;
+        const result = normalizeClinicalResult(extractJsonObject(out.text), input);
+        if (result) return { ok: true, result, attempts, model: 'google-ai-studio/' + model };
+        followUp = [
+          { role: 'assistant', content: out.text.slice(0, 4000) },
+          { role: 'user', content: retryMsg },
+        ];
+      }
+    }
+  }
+  if (k.openrouter) {
+    outer: for (const models of resolveModels()) {
+      let followUp: ChatMessage[] = [];
+      for (let round = 0; round < 2; round++) {
+        if (signal.aborted) return { ok: false, attempts };
+        if (deadline - Date.now() < 4000) break outer;
+        attempts++;
+        const text = await callModel(k.openrouter, models, input, signal, followUp);
+        if (!text) break;
+        const result = normalizeClinicalResult(extractJsonObject(text), input);
+        if (result) return { ok: true, result, attempts, model: models[0] };
+        followUp = [
+          { role: 'assistant', content: text.slice(0, 4000) },
+          { role: 'user', content: retryMsg },
+        ];
+      }
     }
   }
   return { ok: false, attempts };
@@ -419,8 +542,8 @@ export async function handleClinical(request: Request): Promise<Response> {
   const staff = verifyStaff(request);
   if (!staff.ok) return json({ error: 'Please sign in again to use AI suggestions.' }, staff.status);
   if (rateLimited(`${staff.user}|${clientIp(request)}`)) return json({ error: 'Too many AI requests in a short time. Wait a few minutes and try again.' }, 429);
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey) return json({ error: 'AI suggestions are not set up yet on this server (OpenRouter key missing). Your notes are not affected.', code: 'not_configured' }, 503);
+  const keys = readProviderKeys();
+  if (!keys.google && !keys.openrouter) return json({ error: 'AI suggestions are not set up yet on this server (AI key missing). Your notes are not affected.', code: 'not_configured' }, 503);
 
   let rawText = '';
   try {
@@ -437,7 +560,7 @@ export async function handleClinical(request: Request): Promise<Response> {
   }
   const input = sanitizeClinicalInput(parsed);
   if ('error' in input) return json({ error: input.error }, 400);
-  const outcome = await runClinical(apiKey, input, request.signal ?? new AbortController().signal);
+  const outcome = await runClinical(keys, input, request.signal ?? new AbortController().signal);
   if (outcome.ok) return json({ ok: true, mode: input.mode, result: outcome.result });
   return json({ error: CLINICAL_FAILURE, code: 'unavailable' }, 502);
 }

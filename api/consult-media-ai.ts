@@ -11,6 +11,7 @@
  * Reply: { ok: true, description: string, model: string }
  *
  * Security / privacy: same staff session cookie, same-origin and rate limit as /api/clinical-assist.
+ * Providers: Google AI Studio gemini-3-flash-preview, gemini-3.1-flash-lite, gemma-4-31b-it, gemma-4-26b-a4b-it, then OpenRouter Gemma 4 31B / 26B free. Never Nemotron.
  * Media is processed in memory only and never stored. The browser sends only the media and an optional
  * short clinical context; no patient name, phone, address or date of birth.
  * Self-contained (no local imports) so the serverless bundle has nothing to trace.
@@ -158,6 +159,89 @@ export function cleanDescription(text: string | null): string {
   return d;
 }
 
+// ---------- Google AI Studio (Gemma 4 direct, native generateContent) ----------
+// Used first when GOOGLE_AI_STUDIO_API_KEY is set, so requests use the clinic's own quota instead of
+// OpenRouter's shared free pool. The key is read from the environment only and is never logged.
+
+export const GOOGLE_MODELS = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemma-4-31b-it', 'gemma-4-26b-a4b-it'] as const;
+const GOOGLE_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+export type ProviderKeys = { google: string; openrouter: string };
+export function readProviderKeys(): ProviderKeys {
+  return {
+    google: (process.env.GOOGLE_AI_STUDIO_API_KEY || '').trim(),
+    openrouter: (process.env.OPENROUTER_API_KEY || '').trim(),
+  };
+}
+
+type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+type GeminiContent = { role: 'user' | 'model'; parts: GeminiPart[] };
+
+/** Convert OpenAI-style chat messages (text or image_url data URLs) into Gemini native contents. */
+export function toGeminiRequest(messages: Array<{ role: string; content: unknown }>): { systemInstruction?: { parts: Array<{ text: string }> }; contents: GeminiContent[] } {
+  const system: string[] = [];
+  const contents: GeminiContent[] = [];
+  for (const m of messages) {
+    const role = m.role === 'assistant' ? 'model' : 'user';
+    if (m.role === 'system') {
+      if (typeof m.content === 'string') system.push(m.content);
+      continue;
+    }
+    const parts: GeminiPart[] = [];
+    if (typeof m.content === 'string') {
+      parts.push({ text: m.content });
+    } else if (Array.isArray(m.content)) {
+      for (const p of m.content as Array<Record<string, unknown>>) {
+        if (p?.type === 'text' && typeof p.text === 'string') parts.push({ text: p.text });
+        else if (p?.type === 'image_url') {
+          const url = (p.image_url as { url?: unknown } | undefined)?.url;
+          const match = typeof url === 'string' ? /^data:(image\/(?:jpeg|jpg|png|webp));base64,([\s\S]+)$/.exec(url.trim()) : null;
+          if (match) parts.push({ inlineData: { mimeType: match[1] === 'image/jpg' ? 'image/jpeg' : match[1], data: match[2].replace(/\s+/g, '') } });
+        }
+      }
+    }
+    if (parts.length) contents.push({ role, parts });
+  }
+  return system.length ? { systemInstruction: { parts: system.map((text) => ({ text })) }, contents } : { contents };
+}
+
+/** Take only the answer parts; Gemma 4 may also return separate "thought" parts, which are dropped. */
+export function geminiAnswerText(data: unknown): string | null {
+  const parts = (data as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown; thought?: unknown }> } }> } | null)?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return null;
+  const text = parts.filter((p) => p && p.thought !== true && typeof p.text === 'string').map((p) => p.text as string).join('').trim();
+  return text || null;
+}
+
+async function callGoogle(googleKey: string, model: string, messages: Array<{ role: string; content: unknown }>, maxTokens: number, timeoutMs: number, signal: AbortSignal, tag: string): Promise<{ text: string | null; status: number }> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), timeoutMs);
+  const onAbort = () => timeout.abort();
+  signal.addEventListener('abort', onAbort);
+  try {
+    const res = await fetch(GOOGLE_BASE + encodeURIComponent(model) + ':generateContent', {
+      method: 'POST',
+      signal: timeout.signal,
+      headers: { 'x-goog-api-key': googleKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...toGeminiRequest(messages),
+        generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens, responseMimeType: 'application/json' },
+      }),
+    });
+    if (!res.ok) {
+      console.error(tag, 'google ai studio status', model, res.status);
+      return { text: null, status: res.status };
+    }
+    return { text: geminiAnswerText(await res.json().catch(() => null)), status: 200 };
+  } catch (err) {
+    console.error(tag, 'google ai studio error', model, err instanceof Error ? err.name : 'error');
+    return { text: null, status: 0 };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /**
  * Image/video model chain: Gemma 4 31B first, then Gemma 4 26B. Nemotron is never used for media.
  * OPENROUTER_MODEL can override the primary; OPENROUTER_VISION_FALLBACK_MODEL can override the second.
@@ -213,16 +297,38 @@ async function callModel(apiKey: string, models: string[], input: MediaInput, si
   }
 }
 
-export async function runMediaAnalysis(apiKey: string, input: MediaInput, signal: AbortSignal): Promise<{ ok: true; description: string; model: string; attempts: number } | { ok: false; attempts: number }> {
+const TOTAL_BUDGET_MS = 54000; // stay under the 60 s function limit
+// Gemini 3 models answer in ~1-3 s; later Gemma models can be slow or hang under load, so cap them.
+const GOOGLE_ATTEMPT_TIMEOUT_MS = 18000;
+
+/**
+ * Image/video order (when GOOGLE_AI_STUDIO_API_KEY is set), tried one after another:
+ *   Google AI Studio gemini-3-flash-preview, gemini-3.1-flash-lite, gemma-4-31b-it, gemma-4-26b-a4b-it;
+ * then OpenRouter google/gemma-4-31b-it:free, then google/gemma-4-26b-a4b-it:free.
+ * Nemotron is never used for image or video.
+ */
+export async function runMediaAnalysis(keys: ProviderKeys | string, input: MediaInput, signal: AbortSignal): Promise<{ ok: true; description: string; model: string; attempts: number } | { ok: false; attempts: number }> {
+  const k: ProviderKeys = typeof keys === 'string' ? { google: '', openrouter: keys } : keys;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
   let attempts = 0;
-  for (const models of resolveModels()) {
-    if (signal.aborted) break;
-    attempts++;
-    const out = await callModel(apiKey, models, input, signal);
-    const description = cleanDescription(out.text);
-    if (description) return { ok: true, description, model: out.model, attempts };
-    // 4xx other than 429 will not improve by retrying the same request.
-    if (out.status >= 400 && out.status < 500 && out.status !== 429 && out.status !== 404) continue;
+  if (k.google) {
+    const messages = buildMessages(input);
+    for (const model of GOOGLE_MODELS) {
+      if (signal.aborted || deadline - Date.now() < 4000) break;
+      attempts++;
+      const out = await callGoogle(k.google, model, messages, 1200, Math.min(GOOGLE_ATTEMPT_TIMEOUT_MS, deadline - Date.now()), signal, 'consult-media-ai');
+      const description = cleanDescription(out.text);
+      if (description) return { ok: true, description, model: `google-ai-studio/${model}`, attempts };
+    }
+  }
+  if (k.openrouter) {
+    for (const models of resolveModels()) {
+      if (signal.aborted || deadline - Date.now() < 4000) break;
+      attempts++;
+      const out = await callModel(k.openrouter, models, input, signal);
+      const description = cleanDescription(out.text);
+      if (description) return { ok: true, description, model: out.model, attempts };
+    }
   }
   return { ok: false, attempts };
 }
@@ -304,8 +410,8 @@ export async function handleMedia(request: Request): Promise<Response> {
   const staff = verifyStaff(request);
   if (!staff.ok) return json({ error: 'Please sign in again to use AI descriptions.' }, staff.status);
   if (rateLimited(`${staff.user}|${clientIp(request)}`)) return json({ error: 'Too many AI requests in a short time. Wait a few minutes and try again.' }, 429);
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey) return json({ error: 'AI descriptions are not set up on this server (OpenRouter key missing). Please type the description yourself.', code: 'not_configured' }, 503);
+  const keys = readProviderKeys();
+  if (!keys.google && !keys.openrouter) return json({ error: 'AI descriptions are not set up on this server (AI key missing). Please type the description yourself.', code: 'not_configured' }, 503);
 
   let rawText = '';
   try {
@@ -322,7 +428,7 @@ export async function handleMedia(request: Request): Promise<Response> {
   }
   const input = sanitizeMediaInput(parsed);
   if ('error' in input) return json({ error: input.error }, 400);
-  const outcome = await runMediaAnalysis(apiKey, input, request.signal ?? new AbortController().signal);
+  const outcome = await runMediaAnalysis(keys, input, request.signal ?? new AbortController().signal);
   if (outcome.ok) return json({ ok: true, description: outcome.description, model: outcome.model });
   return json({ error: MEDIA_FAILURE, code: 'unavailable' }, 502);
 }
