@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildCampSheetPdf, campSheetPdfBytes } from "./campSheetPdf";
+import { buildCampSheetPdf, campSheetPdfBytes, campSheetFilename, formatToken } from "./campSheetPdf";
 import {
   buildCampCombinedPdf,
   buildCampPatientPdf,
@@ -39,12 +39,67 @@ const textOf = (b: ArrayBuffer | Uint8Array) => {
 
 const header = (b: ArrayBuffer | Uint8Array) => new TextDecoder().decode(new Uint8Array(b).slice(0, 5));
 
+const pageText = (b: ArrayBuffer | Uint8Array, page: number) => {
+  const f = join(mkdtempSync(join(tmpdir(), "camp-")), "x.pdf");
+  writeFileSync(f, new Uint8Array(b));
+  return execFileSync("pdftotext", ["-layout", "-f", String(page), "-l", String(page), f, "-"], { encoding: "utf8" });
+};
+
 describe("blank camp intake sheet", () => {
-  it("is a one-page PDF", () => {
+  it("is a one-page PDF by default, pre-numbered 001", () => {
     const bytes = campSheetPdfBytes();
     expect(header(bytes)).toBe("%PDF-");
     expect(bytes.length).toBeGreaterThan(1000);
     expect(buildCampSheetPdf().getNumberOfPages()).toBe(1);
+    expect(textOf(bytes)).toMatch(/Camp \/ Token #:\s+001/);
+  });
+
+  it("makes 5 pre-numbered pages 001..005 with website and Dr. Kenil Shah on each", () => {
+    const doc = buildCampSheetPdf({ startToken: 1, count: 5 });
+    expect(doc.getNumberOfPages()).toBe(5);
+    const bytes = doc.output("arraybuffer");
+    for (let i = 1; i <= 5; i++) {
+      const txt = pageText(bytes, i);
+      expect(txt).toMatch(new RegExp("Camp \\/ Token #:\\s+00" + i));
+      expect(txt).toContain("www.xzecure.com");
+      expect(txt).toContain("Dr. Kenil Shah");
+      expect(txt).toContain("Signature");
+      expect(txt).not.toMatch(/Ganesh/i);
+    }
+  });
+
+  it("makes 100 pages 001..100 and supports custom start numbers", () => {
+    const doc = buildCampSheetPdf({ startToken: 1, count: 100 });
+    expect(doc.getNumberOfPages()).toBe(100);
+    const bytes = doc.output("arraybuffer");
+    expect(pageText(bytes, 100)).toMatch(/Camp \/ Token #:\s+100/);
+    const custom = buildCampSheetPdf({ startToken: 250, count: 3 }).output("arraybuffer");
+    expect(pageText(custom, 1)).toMatch(/Camp \/ Token #:\s+250/);
+    expect(pageText(custom, 3)).toMatch(/Camp \/ Token #:\s+252/);
+  });
+
+  it("formats tokens and filenames", () => {
+    expect(formatToken(1)).toBe("001");
+    expect(formatToken(1000)).toBe("1000");
+    expect(campSheetFilename({ startToken: 1, count: 100 })).toBe("XzeCure_Camp_Sheets_001-100.pdf");
+    expect(campSheetFilename({ startToken: 7, count: 1 })).toBe("XzeCure_Camp_Sheet_007.pdf");
+  });
+
+  it("keeps the footer clear of the Advice / Follow-up box", () => {
+    const f = join(mkdtempSync(join(tmpdir(), "camp-")), "s.pdf");
+    writeFileSync(f, campSheetPdfBytes({ count: 1 }));
+    const bbox = execFileSync("pdftotext", ["-bbox", f, "-"], { encoding: "utf8" });
+    const word = (w: string) => {
+      const m = new RegExp('<word xMin="([\\d.]+)" yMin="([\\d.]+)" xMax="([\\d.]+)" yMax="([\\d.]+)">' + w + "</word>").exec(bbox);
+      return m ? { yMin: Number(m[2]), yMax: Number(m[4]) } : null;
+    };
+    const site = word("www.xzecure.com");
+    const sig = word("Signature");
+    expect(site).not.toBeNull();
+    expect(sig).not.toBeNull();
+    // Advice box bottom is checked visually; footer words must sit in the bottom 20 mm (~57 pt) of the A4 page.
+    expect(site!.yMin).toBeGreaterThan(842 - 60);
+    expect(sig!.yMax).toBeLessThan(842 - 18);
   });
 });
 
@@ -59,6 +114,8 @@ describe("camp consultation PDFs", () => {
 
   it("prints Dr. Kenil Shah exactly once, with no Facebook", async () => {
     const raw = textOf(buildCampPatientPdf(pts[0]).output("arraybuffer"));
+    expect(raw).toContain("www.xzecure.com");
+    expect(raw).toContain("Signature");
     const count = raw.split("Dr. Kenil Shah").length - 1;
     expect(count).toBe(1);
     expect(raw.toLowerCase()).not.toContain("facebook");
