@@ -7,7 +7,7 @@ export default function LoginScreen({
   target = "billing",
   onSignedIn,
 }: {
-  target?: "billing" | "consultation";
+  target?: "billing" | "consultation" | "camp";
   onSignedIn: (username: string) => void;
 }) {
   const [username, setUsername] = useState("");
@@ -44,7 +44,7 @@ export default function LoginScreen({
           <div>
             <h1 className="text-xl font-black tracking-tight text-slate-900 leading-none">XzeCure Staff</h1>
             <span className="text-[10px] font-bold text-green-600 uppercase tracking-widest block mt-1">
-              {target === "consultation" ? "Consultation Notes" : "Billing"}
+              {target === "consultation" ? "Consultation Notes" : target === "camp" ? "Camp Batch" : "Billing"}
             </span>
           </div>
         </div>
