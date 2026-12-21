@@ -2,6 +2,10 @@ import { useMemo, useState } from "react";
 import { CONTACT, LOGO_URL, REG_NO, REVIEW_LINK, SERVICES_DATA, newInvoiceNumber } from "./constants";
 import { generatePdf } from "./pdf";
 import type { CartItem, DiscountType, Patient, ServiceItem } from "./types";
+import DateTimeChoiceCard, { useDateTimeChoice } from "./components/DateTimeChoiceCard";
+import PdfImportButton, { type ImportBanner } from "./components/PdfImportButton";
+import { formatDateDMY, formatDateTimeDisplay, formatTime12, localDateISO } from "./lib/dateTime";
+import { importedFieldLabels, type ParsedPatientPdf } from "./utils/pdfPatientImport";
 
 // The signed-in username, and sign-out, are shown by the shared StaffTopBar.
 export default function BillingApp() {
@@ -13,7 +17,7 @@ export default function BillingApp() {
     address: "",
     doctorName: "",
     comments: "",
-    date: new Date().toISOString().split("T")[0],
+    date: localDateISO(),
   });
   const [cart, setCart] = useState<CartItem[]>([]);
   const [visitCharge, setVisitCharge] = useState(0);
@@ -27,6 +31,31 @@ export default function BillingApp() {
   const [discountValue, setDiscountValue] = useState(0);
   const [customName, setCustomName] = useState("");
   const [customPrice, setCustomPrice] = useState("");
+  const dateTime = useDateTimeChoice();
+  const [importBanner, setImportBanner] = useState<ImportBanner | null>(null);
+
+  // The bill's date & time: live clock in "today" mode, or the manually chosen values.
+  const billDate = dateTime.resolved.date;
+  const billTime = dateTime.resolved.time;
+  const billPatient: Patient = { ...patient, date: billDate, time: billTime };
+
+  const applyPdfImport = (parsed: ParsedPatientPdf): string[] => {
+    const next: Patient = { ...patient };
+    if (parsed.name) next.name = parsed.name;
+    if (parsed.phone) next.phone = parsed.phone;
+    if (parsed.age) next.age = parsed.age;
+    if (parsed.sex) next.gender = parsed.sex;
+    if (parsed.address) next.address = parsed.address;
+    setPatient(next);
+    const filled = importedFieldLabels(parsed, "billing");
+    if (parsed.billItems.length && cart.length === 0) {
+      setCart(parsed.billItems.map((it, i) => ({ name: it.name, price: it.price, qty: it.qty, id: Date.now() + i })));
+    } else if (parsed.billItems.length) {
+      // Keep the items already added by hand.
+      return filled.filter((f) => !f.includes("bill item"));
+    }
+    return filled;
+  };
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const base = subtotal + Number(visitCharge);
@@ -76,7 +105,7 @@ export default function BillingApp() {
   const handleExportPdf = async () => {
     setIsGenerating(true);
     try {
-      await generatePdf({ patient, cart, invoiceNumber, totals });
+      await generatePdf({ patient: billPatient, cart, invoiceNumber, totals });
     } catch (err) {
       console.error(err);
       alert("Error exporting PDF. Please check connection.");
@@ -128,6 +157,22 @@ export default function BillingApp() {
           </button>
         </div>
       </nav>
+
+      <div className="no-print max-w-6xl mx-auto px-4 lg:px-8 mt-4 space-y-3">
+        <PdfImportButton
+          onParsed={applyPdfImport}
+          banner={importBanner}
+          setBanner={setImportBanner}
+          onUsePdfDate={(d, t) => dateTime.useManual(d, t)}
+        />
+        <DateTimeChoiceCard
+          idPrefix="bill"
+          choice={dateTime.choice}
+          resolved={dateTime.resolved}
+          onMode={dateTime.setMode}
+          onChange={(patch) => dateTime.setChoice((prev) => ({ ...prev, ...patch }))}
+        />
+      </div>
 
       <main className="no-print max-w-6xl mx-auto p-4 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 mt-4">
         <div className="lg:col-span-7 space-y-6">
@@ -182,12 +227,16 @@ export default function BillingApp() {
                 value={invoiceNumber}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
               />
-              <input
-                type="date"
-                className="w-full p-4 bg-slate-50 border-none rounded-2xl outline-none"
-                value={patient.date}
-                onChange={(e) => setPatient({ ...patient, date: e.target.value })}
-              />
+              <div
+                className="w-full p-4 bg-slate-50 rounded-2xl text-sm font-semibold text-slate-700 flex items-center justify-between gap-2"
+                data-testid="bill-form-datetime"
+                title="Change this with the date & time choice at the top"
+              >
+                <span>{formatDateTimeDisplay(billDate, billTime)}</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  {dateTime.choice.mode === "today" ? "Today" : "Manual"}
+                </span>
+              </div>
               <input
                 type="text"
                 placeholder="Service Address / Location"
@@ -410,7 +459,7 @@ export default function BillingApp() {
       </main>
 
       <PrintableInvoice
-        patient={patient}
+        patient={billPatient}
         cart={cart}
         invoiceNumber={invoiceNumber}
         visitCharge={Number(visitCharge) || 0}
@@ -468,7 +517,8 @@ function PrintableInvoice({
         <div className="text-right">
           <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Invoice</p>
           <p className="font-mono font-bold">{invoiceNumber}</p>
-          <p className="text-sm mt-2">Date: {patient.date}</p>
+          <p className="text-sm mt-2" data-testid="bill-print-date">Date: {formatDateDMY(patient.date)}</p>
+          {patient.time && <p className="text-sm" data-testid="bill-print-time">Time: {formatTime12(patient.time)}</p>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-8 mb-6 text-sm">

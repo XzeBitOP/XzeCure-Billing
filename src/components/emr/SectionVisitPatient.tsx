@@ -60,12 +60,6 @@ export default function SectionVisitPatient({ data, update }: { data: Prescripti
           <span className={'block text-xs font-semibold text-slate-600 mb-1'}>BMI</span>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-800" aria-live="polite">{bmi || '—'}</div>
         </div>
-        <Field label="Date" htmlFor="rx-date" className="md:col-span-2">
-          <input id="rx-date" type="date" className={inputCls} value={data.date} onChange={(e) => update({ date: e.target.value })} />
-        </Field>
-        <Field label="Time" htmlFor="rx-time" className="md:col-span-2">
-          <input id="rx-time" type="time" className={inputCls} value={data.time} onChange={(e) => update({ time: e.target.value })} />
-        </Field>
       </div>
     </Card>
   );

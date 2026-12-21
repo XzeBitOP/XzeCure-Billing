@@ -11,6 +11,8 @@ export type Patient = {
   doctorName: string;
   comments: string;
   date: string;
+  /** HH:MM (24-hour), optional for older callers. */
+  time?: string;
 };
 
 export type Totals = {

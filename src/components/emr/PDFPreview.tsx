@@ -1,3 +1,4 @@
+import { formatDateDMY, formatTime12 } from '../../lib/dateTime';
 import { PrescriptionData } from './types';
 
 export default function PDFPreview({ data, id = 'pdf-content' }: { data: PrescriptionData; id?: string }) {
@@ -30,8 +31,8 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
           <h2 className="text-xl font-bold text-gray-800">Home Visit Record</h2>
           <div className="mt-2 text-sm">
             <p><span className="font-semibold">Record ID:</span> {data.id}</p>
-            <p><span className="font-semibold">Date:</span> {data.date}</p>
-            <p><span className="font-semibold">Time:</span> {data.time}</p>
+            <p><span className="font-semibold">Date:</span> {formatDateDMY(data.date)}</p>
+            <p><span className="font-semibold">Time:</span> {formatTime12(data.time)}</p>
             <p className="inline-block mt-1 bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-xs font-bold">{data.visitInfo.type}</p>
           </div>
         </div>
