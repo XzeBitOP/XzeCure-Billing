@@ -44,7 +44,7 @@ const GREY: [number, number, number] = [100, 116, 139];
 const LINE: [number, number, number] = [209, 213, 219];
 const HEAD_BG: [number, number, number] = [243, 244, 246];
 const TOP = 38;
-const BOTTOM = PAGE_H - 19;
+const BOTTOM = PAGE_H - 44;
 const TEXT_LINE_H = 4.8;
 
 /** Helvetica only supports WinAnsi; replace characters it cannot draw. */
@@ -100,14 +100,32 @@ function drawHeader(doc: jsPDF, p: CampPatient, pageNo: number, pageCount: numbe
   doc.line(M, 33.5, PAGE_W - M, 33.5);
 }
 
-function drawFooter(doc: jsPDF) {
+function drawFooter(doc: jsPDF, lastPageOfPatient: boolean) {
   doc.setDrawColor(...BLUE);
   doc.setLineWidth(0.5);
   doc.line(M, PAGE_H - 15, PAGE_W - M, PAGE_H - 15);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
+  doc.setFontSize(8.5);
   doc.setTextColor(...GREY);
-  doc.text("XzeCure  |  Ahmedabad, Gujarat  |  Phone: +91 82000 95782 / +91 63551 37969  |  www.xzecure.com", PAGE_W / 2, PAGE_H - 10.5, { align: "center" });
+  doc.text("www.xzecure.com", M, PAGE_H - 10);
+
+  if (!lastPageOfPatient) return;
+  // Bottom-right: blank space above the line for the manual pen signature and stamp.
+  const sigRight = PAGE_W - M;
+  const sigLeft = sigRight - 60;
+  const sigMid = (sigLeft + sigRight) / 2;
+  const lineY = PAGE_H - 27;
+  doc.setDrawColor(120, 120, 120);
+  doc.setLineWidth(0.3);
+  doc.line(sigLeft, lineY, sigRight, lineY);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(...DARK);
+  doc.text(CAMP_DOCTOR_NAME, sigMid, lineY + 5, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...GREY);
+  doc.text("Signature", sigMid, lineY + 9, { align: "center" });
 }
 
 function sectionHeading(doc: jsPDF, title: string, y: number) {
@@ -323,26 +341,16 @@ function drawMeds(doc: jsPDF, p: CampPatient, c: Cursor) {
 }
 
 function drawSignature(doc: jsPDF, c: Cursor) {
-  const h = 50;
+  const h = 30;
   ensureRoom(doc, c, h);
   const y = c.y;
-  const rightX = PAGE_W - M - 32;
-  // Clean blank space above the line for the physical stamp and signature.
   doc.setDrawColor(150, 150, 150);
   doc.setLineWidth(0.3);
-  doc.line(rightX - 30, y + 36, rightX + 30, y + 36);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(...DARK);
-  doc.text(CAMP_DOCTOR_NAME, rightX, y + 41.5, { align: "center" });
+  doc.line(M, y + 20, M + 55, y + 20);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...GREY);
-  doc.text("Stamp & Signature", rightX, y + 45.8, { align: "center" });
-
-  doc.line(M, y + 36, M + 55, y + 36);
-  doc.setFontSize(8);
-  doc.text("Patient / Attendant Signature", M + 27.5, y + 40.5, { align: "center" });
+  doc.text("Patient / Attendant Signature", M + 27.5, y + 24.5, { align: "center" });
   c.y = y + h;
 }
 
@@ -369,7 +377,7 @@ function stampHeadersAndFooters(doc: jsPDF, patients: CampPatient[], pageOwner: 
     const n = (seen.get(owner) || 0) + 1;
     seen.set(owner, n);
     drawHeader(doc, patients[owner], n, counts.get(owner) || 1);
-    drawFooter(doc);
+    drawFooter(doc, n === (counts.get(owner) || 1));
   }
 }
 

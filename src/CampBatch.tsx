@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { localDateISO } from "./lib/dateTime";
-import { downloadCampSheetPdf } from "./lib/campSheetPdf";
+import { downloadCampSheetPdf, formatToken } from "./lib/campSheetPdf";
 import {
   downloadCampCombinedPdf,
   downloadCampPatientPdf,
@@ -184,6 +184,16 @@ export function textToMeds(text: string): CampMedication[] {
     });
 }
 
+/** Largest numeric token already used in the rows (0 if none). */
+export function maxToken(rows: Array<{ tokenNo: string }>): number {
+  let max = 0;
+  for (const r of rows) {
+    const m = /^\s*#?\s*(\d{1,6})\s*$/.exec(r.tokenNo || "");
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return max;
+}
+
 const inputCls =
   "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600/30";
 const btn =
@@ -191,6 +201,8 @@ const btn =
 
 export default function CampBatch() {
   const [defaultDate, setDefaultDate] = useState(() => localDateISO());
+  const [sheetStart, setSheetStart] = useState(1);
+  const [sheetCount, setSheetCount] = useState(100);
   const [rows, setRows] = useState<CampRow[]>([]);
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -260,7 +272,11 @@ export default function CampBatch() {
         });
       }
     }
-    setRows((prev) => [...prev, ...added]);
+    setRows((prev) => {
+      let next = maxToken(prev);
+      const numbered = added.map((row) => (row.tokenNo.trim() ? row : { ...row, tokenNo: formatToken(++next) }));
+      return [...prev, ...numbered];
+    });
     setLoadingFiles(false);
   };
 
@@ -304,7 +320,9 @@ export default function CampBatch() {
         const { patient, warnings } = recordToPatient(result.record, defaultDateRef.current);
         updateRow(next.id, (r) =>
           // Do not overwrite edits if the doctor already typed into this row.
-          r.reviewed ? { status: "done", error: "", model: result.ok ? result.model : "" } : { ...patient, status: "done", error: "", warnings, model: result.ok ? result.model : "" },
+          r.reviewed
+            ? { status: "done", error: "", model: result.ok ? result.model : "" }
+            : { ...patient, tokenNo: patient.tokenNo.trim() || r.tokenNo, status: "done", error: "", warnings, model: result.ok ? result.model : "" },
         );
       } else {
         updateRow(next.id, { status: result.authLost ? "queued" : "failed", error: result.error });
@@ -321,7 +339,7 @@ export default function CampBatch() {
   const addManualRow = () => {
     setRows((prev) => [
       ...prev,
-      { ...emptyPatient(defaultDateRef.current), id: newId(), fileName: "Manual entry", photo: "", status: "done", error: "", warnings: [], include: true, reviewed: true, model: "" },
+      { ...emptyPatient(defaultDateRef.current), tokenNo: formatToken(maxToken(prev) + 1), id: newId(), fileName: "Manual entry", photo: "", status: "done", error: "", warnings: [], include: true, reviewed: true, model: "" },
     ]);
   };
 
@@ -394,10 +412,51 @@ export default function CampBatch() {
               </button>
             </div>
           </div>
-          <button type="button" onClick={() => downloadCampSheetPdf()} className={btn + " bg-slate-900 text-white hover:bg-slate-800"} data-testid="download-blank-sheet">
-            <Printer className="w-4 h-4" aria-hidden="true" />
-            Download Blank Camp Sheet (PDF)
-          </button>
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="camp-sheet-start" className="block text-xs font-bold text-slate-600 mb-1">Start #</label>
+              <input
+                id="camp-sheet-start"
+                type="number"
+                min={1}
+                max={9999}
+                value={sheetStart}
+                onChange={(e) => setSheetStart(Math.max(1, Math.min(9999, Math.floor(Number(e.target.value) || 1))))}
+                className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-sm"
+                data-testid="sheet-start"
+              />
+            </div>
+            <div>
+              <label htmlFor="camp-sheet-count" className="block text-xs font-bold text-slate-600 mb-1">Sheets</label>
+              <input
+                id="camp-sheet-count"
+                type="number"
+                min={1}
+                max={300}
+                value={sheetCount}
+                onChange={(e) => setSheetCount(Math.max(1, Math.min(300, Math.floor(Number(e.target.value) || 1))))}
+                className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-sm"
+                data-testid="sheet-count"
+              />
+              <div className="mt-1 flex gap-1">
+                {[1, 50, 100, 200].map((n) => (
+                  <button key={n} type="button" onClick={() => setSheetCount(n)} className={"rounded px-1.5 py-0.5 text-[11px] font-bold " + (sheetCount === n ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200")}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => downloadCampSheetPdf({ startToken: sheetStart, count: sheetCount })}
+              className={btn + " bg-slate-900 text-white hover:bg-slate-800"}
+              data-testid="download-blank-sheet"
+              title={"Pre-numbered " + formatToken(sheetStart) + (sheetCount > 1 ? " to " + formatToken(sheetStart + sheetCount - 1) : "")}
+            >
+              <Printer className="w-4 h-4" aria-hidden="true" />
+              Download Blank Camp Sheet (PDF)
+            </button>
+          </div>
         </div>
 
         {/* Upload zone */}
