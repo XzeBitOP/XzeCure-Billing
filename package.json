@@ -7,12 +7,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/*.test.mts && vitest run src"
+    "test": "node --experimental-strip-types --test tests/*.test.mts && vitest run src api"
   },
   "dependencies": {
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.2",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.546.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",

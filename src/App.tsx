@@ -2,16 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import LoginScreen from "./LoginScreen";
 import BillingApp from "./BillingApp";
 import Consultation from "./Consultation";
+import CampBatch from "./CampBatch";
 import StaffTopBar, { type StaffSection } from "./StaffTopBar";
 import { checkSession, logout } from "./lib/staffSession";
 
 /** /dr and /consultation open Consultation Notes; everything else opens Billing. */
 export function sectionFromPath(pathname: string): StaffSection {
   const path = (pathname.replace(/\/+$/, "") || "/").toLowerCase();
+  if (path === "/camp") return "camp";
   return path === "/dr" || path === "/consultation" ? "consultation" : "billing";
 }
 
-const SECTION_PATH: Record<StaffSection, string> = { billing: "/", consultation: "/dr" };
+const SECTION_PATH: Record<StaffSection, string> = { billing: "/", consultation: "/dr", camp: "/camp" };
 
 function StaffHub({ username, onSignedOut }: { username: string; onSignedOut: () => void }) {
   const [section, setSection] = useState<StaffSection>(() => sectionFromPath(window.location.pathname));
@@ -24,7 +26,7 @@ function StaffHub({ username, onSignedOut }: { username: string; onSignedOut: ()
   }, []);
 
   useEffect(() => {
-    document.title = section === "consultation" ? "XzeCure | Consultation Notes" : "XzeCure | Billing";
+    document.title = section === "consultation" ? "XzeCure | Consultation Notes" : section === "camp" ? "XzeCure | Camp Batch" : "XzeCure | Billing";
   }, [section]);
 
   const navigate = useCallback((next: StaffSection) => {
@@ -44,7 +46,7 @@ function StaffHub({ username, onSignedOut }: { username: string; onSignedOut: ()
   return (
     <>
       <StaffTopBar section={section} username={username} onNavigate={navigate} onSignOut={signOut} />
-      {section === "consultation" ? <Consultation /> : <BillingApp />}
+      {section === "consultation" ? <Consultation /> : section === "camp" ? <CampBatch /> : <BillingApp />}
     </>
   );
 }

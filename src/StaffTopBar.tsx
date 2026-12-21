@@ -1,11 +1,12 @@
-import { LogOut, ReceiptText, Stethoscope } from "lucide-react";
+import { ClipboardList, LogOut, ReceiptText, Stethoscope } from "lucide-react";
 import { LOGO_URL } from "./constants";
 
-export type StaffSection = "billing" | "consultation";
+export type StaffSection = "billing" | "consultation" | "camp";
 
 const TABS: Array<{ id: StaffSection; label: string; short: string; href: string; Icon: typeof ReceiptText }> = [
   { id: "billing", label: "Billing", short: "Billing", href: "/", Icon: ReceiptText },
   { id: "consultation", label: "Consultation Notes", short: "Consultation", href: "/dr", Icon: Stethoscope },
+  { id: "camp", label: "Camp Batch", short: "Camp", href: "/camp", Icon: ClipboardList },
 ];
 
 /** Compact switcher shown on every signed-in staff page. Never printed. */
