@@ -1,3 +1,4 @@
+import { formatDateDMY, formatTime12 } from "./lib/dateTime";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { CONTACT, LOGO_URL, QR_URL, REG_NO, REVIEW_LINK } from "./constants";
@@ -62,7 +63,8 @@ export async function generatePdf(opts: {
   doc.setFontSize(9);
   doc.setFont("helvetica", "bold");
   doc.text(`INVOICE: ${invoiceNumber}`, 22, 66.5);
-  doc.text(`DATE: ${patient.date}`, pageWidth - 22, 66.5, { align: "right" });
+  doc.text(`DATE: ${formatDateDMY(patient.date)}`, pageWidth - 22, patient.time ? 64.8 : 66.5, { align: "right" });
+  if (patient.time) doc.text(`TIME: ${formatTime12(patient.time)}`, pageWidth - 22, 68.6, { align: "right" });
 
   doc.setTextColor(100);
   doc.setFontSize(8);
