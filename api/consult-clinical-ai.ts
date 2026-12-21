@@ -42,6 +42,7 @@ export type ClinicalContext = {
   examNotes: string;
   mediaFindings: string[];
   weightKg: string;
+  reportFindings: string;
 };
 
 export type ClinicalInput = ClinicalContext & { mode: ClinicalMode; selectedDiagnoses: string[] };
@@ -81,10 +82,11 @@ export function sanitizeClinicalInput(raw: unknown): ClinicalInput | { error: st
   const mode: ClinicalMode = r.mode === 'workup_and_plan' ? 'workup_and_plan' : 'differentials';
   const complaints = multiline(r.complaints, 2000);
   const mediaFindings = Array.isArray(r.mediaFindings) ? r.mediaFindings.map((m) => str(m, 400)).filter(Boolean).slice(0, 6) : [];
-  if (!complaints && !mediaFindings.length && mode !== 'workup_and_plan') return { error: 'Add the brief complaints first.' };
+  const reportFindings = multiline(r.reportFindings, 3500);
+  if (!complaints && !mediaFindings.length && !reportFindings && mode !== 'workup_and_plan') return { error: 'Add the brief complaints first.' };
   const selectedDiagnoses = Array.isArray(r.selectedDiagnoses) ? r.selectedDiagnoses.map((d) => str(d, 120)).filter(Boolean).slice(0, 6) : [];
   if (mode === 'workup_and_plan' && !selectedDiagnoses.length) return { error: 'Select at least one differential diagnosis.' };
-  if (!complaints && !mediaFindings.length && !selectedDiagnoses.length) return { error: 'Add the brief complaints first.' };
+  if (!complaints && !mediaFindings.length && !reportFindings && !selectedDiagnoses.length) return { error: 'Add the brief complaints first.' };
   const v = (r.vitals && typeof r.vitals === 'object' ? r.vitals : {}) as Record<string, unknown>;
   const vitals: Record<string, string> = {};
   for (const k of VITAL_KEYS) {
@@ -101,6 +103,7 @@ export function sanitizeClinicalInput(raw: unknown): ClinicalInput | { error: st
     examNotes: multiline(r.examNotes, 2000),
     mediaFindings,
     weightKg: str(r.weightKg, 10),
+    reportFindings,
     selectedDiagnoses,
   };
 }
@@ -112,6 +115,7 @@ export function refinedWith(input: ClinicalContext): string[] {
   if (input.history.trim()) out.push('History');
   if (input.examNotes.trim()) out.push('Examination');
   if (input.mediaFindings.length) out.push('Clinical Media');
+  if (input.reportFindings.trim()) out.push('Report Findings');
   if (!input.complaints.trim()) out.shift();
   return out;
 }
@@ -127,6 +131,7 @@ function contextLines(input: ClinicalInput): string {
   lines.push(`History, comorbidities, allergies and current medicines: ${input.history || 'not given'}`);
   lines.push(`Examination findings: ${input.examNotes || 'not recorded'}`);
   lines.push(`Clinical photo / video findings (doctor-reviewed descriptions): ${input.mediaFindings.length ? input.mediaFindings.map((m, i) => `(${i + 1}) ${m}`).join(' ') : 'none'}`);
+  if (input.reportFindings.trim()) lines.push(`Key findings from the patient's attached reports (doctor-reviewed, anonymized): """${input.reportFindings.trim()}"""`);
   if (input.mode === 'workup_and_plan') lines.push(`Differential diagnosis(es) selected by the doctor: ${input.selectedDiagnoses.join('; ')}`);
   return lines.join('\n');
 }

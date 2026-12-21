@@ -7,6 +7,7 @@ import SectionVisitPatient from './SectionVisitPatient';
 import SectionClinical from './SectionClinical';
 import { SectionDiagnosis, SectionProcedures } from './SectionImagesDiag';
 import SectionClinicalMedia from './SectionClinicalMedia';
+import SectionPatientReports from './SectionPatientReports';
 import SectionMedications from './SectionMedications';
 import { SectionInvestigationsAdvice, SectionManagement, SectionPlan, SectionRemarks } from './SectionFooter';
 import ClinicalAssistPanel from './ClinicalAssistPanel';
@@ -67,6 +68,7 @@ export default function EMRForm({ data, update, assist, live }: Props) {
             }
           />
           <SectionClinicalMedia data={data} update={update} />
+          <SectionPatientReports data={data} update={update} />
           <SectionDiagnosis data={data} update={update} />
           <SectionMedications data={data} update={update} />
           <SectionInvestigationsAdvice data={data} update={update} />

@@ -1,5 +1,6 @@
 import { formatDateDMY, formatTime12 } from '../../lib/dateTime';
 import { PrescriptionData } from './types';
+import { includedReports } from '../../lib/reportSummaryClient';
 
 export default function PDFPreview({ data, id = 'pdf-content' }: { data: PrescriptionData; id?: string }) {
   const isXzeCure = data.organization.type === 'XzeCure';
@@ -134,6 +135,22 @@ export default function PDFPreview({ data, id = 'pdf-content' }: { data: Prescri
               {data.diagnosis.primary && <p><span className="font-semibold">Primary:</span> {data.diagnosis.primary}</p>}
               {data.diagnosis.secondary && <p><span className="font-semibold">Secondary:</span> {data.diagnosis.secondary}</p>}
               {data.diagnosis.differential && <p><span className="font-semibold">Differential:</span> {data.diagnosis.differential}</p>}
+            </div>
+          </div>
+        )}
+
+        {/* Key findings from attached patient reports (only ticked reports with summary text) */}
+        {includedReports(data.reports).length > 0 && (
+          <div className="mb-2" data-testid="pdf-report-findings">
+            <h4 className="font-bold text-sm text-blue-900 border-b border-gray-200 mb-1">Key Investigation / Report Findings</h4>
+            <div className="space-y-1.5">
+              {includedReports(data.reports).map((r) => (
+                <div key={r.id} className="text-sm">
+                  {r.reportTitle.trim() && <p className="font-semibold text-gray-800">{r.reportTitle.trim()}</p>}
+                  <p className="whitespace-pre-wrap">{r.summaryText.trim()}</p>
+                  {r.normalNote?.trim() && <p className="text-xs italic text-gray-600">{r.normalNote.trim()}</p>}
+                </div>
+              ))}
             </div>
           </div>
         )}
