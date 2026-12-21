@@ -34,7 +34,7 @@ export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<
   const ctx = useMemo(() => liveContextFrom(data), [data]);
   const ctxKey = useMemo(() => JSON.stringify(ctx), [ctx]);
   const signals = useMemo(() => signalsOf(ctx), [ctx]);
-  const hasComplaints = !!ctx.complaints || ctx.mediaFindings.length > 0;
+  const hasComplaints = !!ctx.complaints || ctx.mediaFindings.length > 0 || !!ctx.reportFindings;
 
   const [paused, setPaused] = useState(false);
   const [diff, setDiff] = useState<DiffState>(DIFF_INIT);

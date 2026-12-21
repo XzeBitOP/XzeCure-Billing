@@ -1,5 +1,6 @@
 /** Client for the live AI clinical reasoning endpoint (/api/consult-clinical-ai). Anonymized clinical text only. */
 import type { PrescriptionData } from '../components/emr/types';
+import { reportFindingsForAi } from './reportSummaryClient';
 
 export type Likelihood = 'High' | 'Moderate' | 'Consider';
 export type Differential = { name: string; likelihood: Likelihood; rationale: string; redFlags: string[] };
@@ -25,6 +26,8 @@ export type LiveContext = {
   examNotes: string;
   mediaFindings: string[];
   weightKg: string;
+  /** Key findings from attached patient reports (anonymized AI summaries, edited by the doctor). */
+  reportFindings: string;
 };
 
 /** Build the anonymized clinical context. Never includes name, phone, address or date of birth. */
@@ -54,6 +57,7 @@ export function liveContextFrom(data: PrescriptionData): LiveContext {
     examNotes,
     mediaFindings,
     weightKg: data.patient.weightKg.trim(),
+    reportFindings: reportFindingsForAi(data.reports),
   };
 }
 
@@ -92,5 +96,6 @@ export function signalsOf(ctx: LiveContext): string[] {
   if (ctx.history) out.push('History');
   if (ctx.examNotes) out.push('Examination');
   if (ctx.mediaFindings.length) out.push('Clinical Media');
+  if (ctx.reportFindings) out.push('Report Findings');
   return out;
 }

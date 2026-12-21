@@ -27,6 +27,26 @@ export interface ClinicalVideoNote {
   durationSec: number;
 }
 
+/** One attached patient report PDF and its AI key-findings summary (kept only in memory on this page). */
+export interface ReportAttachment {
+  id: string;
+  /** Display name (identifiers scrubbed). */
+  fileName: string;
+  pageCount: number;
+  status: 'extracting' | 'analyzing' | 'ready' | 'error';
+  error?: string;
+  /** Large report whose text was condensed before AI analysis. */
+  condensed: boolean;
+  /** Scanned PDF read from page images. */
+  scanned: boolean;
+  reportTitle: string;
+  importantFindings: string[];
+  /** Editable summary printed on the consultation PDF when included. */
+  summaryText: string;
+  normalNote?: string;
+  include: boolean;
+}
+
 export interface PrescriptionData {
   id: string;
   date: string;
@@ -84,6 +104,8 @@ export interface PrescriptionData {
   remarks: string;
   /** Suggested management: monitoring, referrals, follow-up plan. */
   management: string;
+  /** Attached patient report PDFs with AI key findings. */
+  reports: ReportAttachment[];
 }
 
 import { xzecureLogo } from './logoBase64';
@@ -118,7 +140,8 @@ export function createInitialPrescription(): PrescriptionData {
   redFlags: [],
   disposition: 'Patient Stable',
   remarks: '',
-  management: ''
+  management: '',
+  reports: []
   };
 }
 
