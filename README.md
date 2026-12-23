@@ -28,6 +28,7 @@ One staff login (username checked case-insensitively). The server stores only a 
 
 - `/` is Billing and `/dr` (alias `/consultation`) is Consultation Notes. Both sit behind the same username/password staff login. The top bar switches between them and keeps the URL in sync.
 - Consultation Notes does **not** save anything (no drafts, no database). Use **New patient** between patients; letterhead and doctor details are kept until the page is refreshed.
+- On `/dr`, the Live AI Clinical Assistant waits until the doctor taps **Start interpretation**. Typing, vitals, examination, image/video descriptions and report key findings do not start a differential on their own. After a result, edits show a hint and a **Re-run interpretation** button. Image/video AI descriptions and PDF key-findings extraction still run when those files are uploaded.
 
 ### AI Suggestions (`api/clinical-assist.ts`)
 

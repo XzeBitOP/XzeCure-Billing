@@ -1,11 +1,12 @@
 /**
  * POST /api/consult-clinical-ai
  *
- * Live, persistent AI clinical reasoning for the consultation page at staff.xzecure.com/dr.
+ * AI clinical reasoning for the consultation page at staff.xzecure.com/dr.
  * Suggestions only: the browser never writes anything into the notes unless the doctor clicks.
+ * The page asks for differentials only when the doctor taps Start interpretation.
  *
  * mode "differentials": ranked differential diagnoses from the anonymized clinical picture
- *   (age, sex, complaints, vitals, history, examination, finalized image/video findings).
+ *   (age, sex, complaints, vitals, history, examination, finalized image/video findings, report key findings).
  * mode "workup_and_plan": for the differential(s) the doctor selected, suggested blood
  *   investigations, imaging, and guideline-based medications for the doctor to review.
  *
@@ -26,7 +27,6 @@ export const DEFAULT_FALLBACK_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const ATTEMPT_TIMEOUT_MS = 26000;
 const MAX_BODY_CHARS = 20000;
-// Live mode re-runs as the doctor types, so allow more calls than the manual panel.
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX = 120;
 
@@ -77,30 +77,33 @@ function multiline(value: unknown, max: number): string {
 }
 
 export function sanitizeClinicalInput(raw: unknown): ClinicalInput | { error: string } {
-  if (!raw || typeof raw !== 'object') return { error: 'Add the complaints first.' };
+  if (!raw || typeof raw !== 'object') return { error: 'Enter the clinical details first.' };
   const r = raw as Record<string, unknown>;
   const mode: ClinicalMode = r.mode === 'workup_and_plan' ? 'workup_and_plan' : 'differentials';
   const complaints = multiline(r.complaints, 2000);
   const mediaFindings = Array.isArray(r.mediaFindings) ? r.mediaFindings.map((m) => str(m, 400)).filter(Boolean).slice(0, 6) : [];
   const reportFindings = multiline(r.reportFindings, 3500);
-  if (!complaints && !mediaFindings.length && !reportFindings && mode !== 'workup_and_plan') return { error: 'Add the brief complaints first.' };
-  const selectedDiagnoses = Array.isArray(r.selectedDiagnoses) ? r.selectedDiagnoses.map((d) => str(d, 120)).filter(Boolean).slice(0, 6) : [];
-  if (mode === 'workup_and_plan' && !selectedDiagnoses.length) return { error: 'Select at least one differential diagnosis.' };
-  if (!complaints && !mediaFindings.length && !reportFindings && !selectedDiagnoses.length) return { error: 'Add the brief complaints first.' };
+  const history = multiline(r.history, 1500);
+  const examNotes = multiline(r.examNotes, 2000);
   const v = (r.vitals && typeof r.vitals === 'object' ? r.vitals : {}) as Record<string, unknown>;
   const vitals: Record<string, string> = {};
   for (const k of VITAL_KEYS) {
     const val = str(v[k], 40);
     if (val) vitals[k] = val;
   }
+  const hasDetails = !!(complaints || mediaFindings.length || reportFindings || history || examNotes || Object.keys(vitals).length);
+  if (!hasDetails && mode !== 'workup_and_plan') return { error: 'Enter the clinical details first.' };
+  const selectedDiagnoses = Array.isArray(r.selectedDiagnoses) ? r.selectedDiagnoses.map((d) => str(d, 120)).filter(Boolean).slice(0, 6) : [];
+  if (mode === 'workup_and_plan' && !selectedDiagnoses.length) return { error: 'Select at least one differential diagnosis.' };
+  if (!hasDetails && !selectedDiagnoses.length) return { error: 'Enter the clinical details first.' };
   return {
     mode,
     age: str(r.age, 20),
     sex: str(r.sex ?? r.gender, 20),
     complaints,
     vitals,
-    history: multiline(r.history, 1500),
-    examNotes: multiline(r.examNotes, 2000),
+    history,
+    examNotes,
     mediaFindings,
     weightKg: str(r.weightKg, 10),
     reportFindings,

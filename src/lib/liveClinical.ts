@@ -88,7 +88,7 @@ export async function requestWorkup(ctx: LiveContext, selectedDiagnoses: string[
   return (await post({ mode: 'workup_and_plan', ...ctx, selectedDiagnoses }, signal)) as WorkupResult;
 }
 
-/** Which signals are present, for the "Refined with …" label. */
+/** Which signals are present, for the "Based on …" label. */
 export function signalsOf(ctx: LiveContext): string[] {
   const out: string[] = [];
   if (ctx.complaints) out.push('Complaints');
@@ -98,4 +98,26 @@ export function signalsOf(ctx: LiveContext): string[] {
   if (ctx.mediaFindings.length) out.push('Clinical Media');
   if (ctx.reportFindings) out.push('Report Findings');
   return out;
+}
+
+/** True when there is enough clinical detail to ask for an interpretation. */
+export function hasClinicalDetails(ctx: LiveContext): boolean {
+  return !!(
+    ctx.complaints ||
+    Object.keys(ctx.vitals).length ||
+    ctx.history ||
+    ctx.examNotes ||
+    ctx.mediaFindings.length ||
+    ctx.reportFindings
+  );
+}
+
+/** Gentle checklist of key sections that are still empty. Never blocks interpretation. */
+export function emptyKeySections(data: PrescriptionData): string[] {
+  const missing: string[] = [];
+  if (!Object.values(data.vitals).some((v) => v.trim())) missing.push('Vitals');
+  const systemic = (['general', 'cvs', 'rs', 'cns', 'abdomen'] as const).some((k) => data.examination[k].trim());
+  if (!systemic) missing.push('Systemic exam (chest, CVS, CNS / sensorium, abdomen)');
+  if (!data.examination.local.trim()) missing.push('Local exam');
+  return missing;
 }

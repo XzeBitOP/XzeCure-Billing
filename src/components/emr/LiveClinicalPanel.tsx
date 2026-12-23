@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, AlertTriangle, Check, ChevronDown, FlaskConical, Pause, Pill, Play, Plus, RefreshCw, ScanLine, Sparkles } from 'lucide-react';
+import { Activity, AlertTriangle, Check, ChevronDown, FlaskConical, Pill, Plus, RefreshCw, ScanLine, Sparkles } from 'lucide-react';
 import type { LiveClinical } from './useLiveClinical';
 import type { Likelihood, SuggestedMedication } from '../../lib/liveClinical';
 
@@ -41,23 +41,23 @@ function medLine(m: SuggestedMedication) {
   return [m.dose, m.frequency, m.duration].filter(Boolean).join(' · ');
 }
 
-/** Live AI clinical reasoning panel. Suggestions only; never printed. */
+/** Live AI clinical reasoning panel. Suggestions only; never printed. Runs only when the doctor asks. */
 export default function LiveClinicalPanel({ live, className = '' }: { live: LiveClinical; className?: string }) {
   const [open, setOpen] = useState(true);
-  const { diff, workup, selected, paused } = live;
-  const busy = diff.status === 'analyzing' || diff.status === 'waiting';
-  const workupBusy = workup.status === 'analyzing' || workup.status === 'waiting';
+  const { diff, workup, selected, started, stale, canInterpret, missingSections } = live;
+  const busy = diff.status === 'analyzing';
+  const workupBusy = workup.status === 'analyzing';
 
-  let statusText = 'Starts automatically once complaints are typed.';
-  if (paused) statusText = 'Paused';
-  else if (!live.hasComplaints) statusText = 'Waiting for complaints…';
-  else if (diff.status === 'waiting') statusText = 'Updating…';
-  else if (diff.status === 'analyzing') statusText = diff.result ? 'Refining with latest findings…' : 'AI analyzing complaints...';
-  else if (diff.status === 'done') statusText = live.stale ? 'Updating…' : live.refinedLabel || 'Up to date';
+  let statusText = 'Waiting for you';
+  if (!started) statusText = 'Waiting for you';
+  else if (busy) statusText = 'Interpreting…';
+  else if (diff.status === 'done') statusText = stale ? 'Details changed' : live.refinedLabel || 'Ready';
   else if (diff.status === 'error') statusText = 'AI unavailable';
 
   const r = diff.result;
   const w = workup.result;
+  const showStart = !started || diff.status === 'error' || !r;
+  const startLabel = busy ? 'Interpreting…' : started && diff.status === 'error' ? 'Try interpretation again' : 'Start interpretation';
 
   return (
     <section aria-label="Live AI clinical reasoning" className={`no-print print:hidden rounded-2xl border border-indigo-200 bg-gradient-to-b from-indigo-50 to-white shadow-sm ${className}`}>
@@ -66,13 +66,13 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-black text-indigo-950">Live AI Clinical Assistant</span>
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${paused ? 'bg-slate-200 text-slate-600' : busy ? 'bg-violet-100 text-violet-800' : 'bg-emerald-100 text-emerald-800'}`}>
-              {!paused && <span className={`h-1.5 w-1.5 rounded-full ${busy ? 'animate-pulse bg-violet-600' : 'bg-emerald-600'}`} aria-hidden="true" />}
+            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${busy ? 'bg-violet-100 text-violet-800' : stale ? 'bg-amber-100 text-amber-800' : started && diff.status === 'done' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+              {busy && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-violet-600" aria-hidden="true" />}
               {statusText}
             </span>
           </span>
           <span className="mt-0.5 block text-xs leading-snug text-indigo-900/70">
-            Refines differential diagnoses as you enter complaints, vitals, examination and image/video findings. Suggestions only; nothing is added unless you click.
+            Enter history, vitals, examination, images and reports first. Interpretation starts only when you tap the button. Suggestions only; nothing is added unless you click.
           </span>
         </span>
         <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-indigo-700 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -80,31 +80,70 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
 
       {open && (
         <div className="space-y-4 px-4 pb-4">
-          <div className="flex flex-wrap items-center gap-2">
+          {!started && (
+            <div className="space-y-2">
+              <p className="text-sm leading-snug text-slate-700">Enter the details, then tap Start interpretation.</p>
+              {missingSections.length > 0 && (
+                <ul className="space-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">
+                  <li className="font-semibold text-slate-500">Still empty (optional):</li>
+                  {missingSections.map((s) => (
+                    <li key={s}>· {s}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {showStart && (
             <button
               type="button"
-              onClick={live.refresh}
-              disabled={!live.hasComplaints || diff.status === 'analyzing'}
+              data-testid="start-interpretation"
+              onClick={live.startInterpretation}
+              disabled={!canInterpret || busy}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-black text-white shadow-sm hover:bg-indigo-800 disabled:opacity-40"
+            >
+              {busy ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />
+              ) : (
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              )}
+              {startLabel}
+            </button>
+          )}
+
+          {started && stale && !busy && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold text-amber-800">Details changed since last interpretation.</p>
+              <button
+                type="button"
+                data-testid="rerun-interpretation"
+                onClick={live.startInterpretation}
+                disabled={!canInterpret}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-300 bg-white px-4 py-2.5 text-sm font-bold text-indigo-800 hover:bg-indigo-50 disabled:opacity-40"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" /> Re-run interpretation
+              </button>
+            </div>
+          )}
+
+          {started && !stale && r && !busy && (
+            <button
+              type="button"
+              data-testid="rerun-interpretation"
+              onClick={live.startInterpretation}
+              disabled={!canInterpret}
               className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50 disabled:opacity-40"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${diff.status === 'analyzing' ? 'animate-spin' : ''}`} aria-hidden="true" /> Refresh
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Re-run interpretation
             </button>
-            <button
-              type="button"
-              onClick={() => live.setPaused(!paused)}
-              aria-pressed={paused}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              {paused ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5" aria-hidden="true" />}
-              {paused ? 'Resume live AI' : 'Pause live AI'}
-            </button>
-          </div>
-          <p className="text-[11px] leading-snug text-slate-500">Sends anonymized clinical details only (age, sex, complaints, vitals, history, exam, media descriptions). Never name, phone or address.</p>
+          )}
+
+          <p className="text-[11px] leading-snug text-slate-500">Sends anonymized clinical details only (age, sex, complaints, vitals, history, exam, media descriptions, report key findings). Never name, phone or address.</p>
 
           {diff.status === 'error' && (
             <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">{diff.error}</p>
           )}
-          {busy && !r && <Skeleton label={diff.status === 'waiting' ? 'Preparing…' : 'AI analyzing complaints...'} />}
+          {busy && !r && <Skeleton label="Interpreting the details you entered…" />}
 
           {r && (
             <div>
@@ -112,7 +151,7 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
                 <h3 className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-indigo-900">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Differential diagnoses
                 </h3>
-                {busy && <span className="text-[11px] font-semibold text-violet-700">Refining…</span>}
+                {busy && <span className="text-[11px] font-semibold text-violet-700">Updating…</span>}
               </div>
               <p className="mb-2 text-[11px] text-slate-500">Tap one or more to get suggested investigations, imaging and medications.</p>
               <ul className="space-y-1.5">

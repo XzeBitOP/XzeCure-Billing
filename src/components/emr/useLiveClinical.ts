@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PrescriptionData, Medication } from './types';
 import { appendLine } from '../../lib/clinicalAssist';
 import {
   LiveAiError,
+  emptyKeySections,
+  hasClinicalDetails,
   liveContextFrom,
   requestDifferentials,
   requestWorkup,
@@ -11,8 +13,6 @@ import {
   type SuggestedMedication,
   type WorkupResult,
 } from '../../lib/liveClinical';
-
-const DEBOUNCE_MS = 1200;
 
 export type LiveStatus = 'idle' | 'waiting' | 'analyzing' | 'done' | 'error';
 
@@ -25,27 +25,30 @@ const WORKUP_INIT: WorkupState = { status: 'idle', error: '', result: null, key:
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Live, persistent AI reasoning. Differential diagnoses refresh automatically (debounced) whenever
- * complaints, vitals, history, examination or finalized media descriptions change. Selecting one or
- * more differentials fetches suggested investigations, imaging and medications. Nothing is written
- * into the record unless the doctor clicks + Add.
+ * Manual AI clinical reasoning. Typing, field edits, image/video descriptions and report
+ * key findings never call the diagnostic AI. Differentials run only when the doctor taps
+ * Start interpretation (or Re-run). Selecting a differential then asks for workup.
+ * Nothing is written into the record unless the doctor clicks + Add.
  */
 export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<PrescriptionData>) => void) {
   const ctx = useMemo(() => liveContextFrom(data), [data]);
   const ctxKey = useMemo(() => JSON.stringify(ctx), [ctx]);
   const signals = useMemo(() => signalsOf(ctx), [ctx]);
-  const hasComplaints = !!ctx.complaints || ctx.mediaFindings.length > 0 || !!ctx.reportFindings;
+  const canInterpret = hasClinicalDetails(ctx);
+  const missingSections = useMemo(() => emptyKeySections(data), [data]);
 
-  const [paused, setPaused] = useState(false);
   const [diff, setDiff] = useState<DiffState>(DIFF_INIT);
   const [selected, setSelected] = useState<string[]>([]);
   const [workup, setWorkup] = useState<WorkupState>(WORKUP_INIT);
   const [added, setAdded] = useState<string[]>([]);
+  const [started, setStarted] = useState(false);
 
   const dataRef = useRef(data);
   dataRef.current = data;
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const diffAbort = useRef<AbortController | null>(null);
   const workupAbort = useRef<AbortController | null>(null);
 
@@ -64,23 +67,6 @@ export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<
     }
   }, []);
 
-  // Auto-run differentials, debounced, whenever the anonymized clinical context changes.
-  useEffect(() => {
-    if (paused) return;
-    if (!hasComplaints) {
-      diffAbort.current?.abort();
-      setDiff(DIFF_INIT);
-      return;
-    }
-    if (diff.key === ctxKey && diff.status !== 'error') return;
-    setDiff((s) => ({ ...s, status: 'waiting' }));
-    const t = setTimeout(() => void runDifferentials(ctxKey), DEBOUNCE_MS);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctxKey, hasComplaints, paused, runDifferentials]);
-
-  const selectedKey = selected.join('|').toLowerCase();
-
   const runWorkup = useCallback(async (key: string, names: string[]) => {
     workupAbort.current?.abort();
     const ctrl = new AbortController();
@@ -96,34 +82,29 @@ export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<
     }
   }, []);
 
-  // Workup re-runs when the selection changes, and is refined when the clinical context changes.
-  const workupKey = `${selectedKey}##${ctxKey}`;
-  useEffect(() => {
-    if (!selected.length) {
+  /** Doctor-triggered interpretation. Sends the current anonymized clinical picture. */
+  const startInterpretation = useCallback(() => {
+    if (!hasClinicalDetails(ctxRef.current)) return;
+    const key = JSON.stringify(ctxRef.current);
+    const names = [...selectedRef.current];
+    setStarted(true);
+    void runDifferentials(key);
+    if (names.length) void runWorkup(`${names.join('|').toLowerCase()}##${key}`, names);
+  }, [runDifferentials, runWorkup]);
+
+  const toggleSelected = useCallback((name: string) => {
+    const cur = selectedRef.current;
+    const next = cur.some((n) => sameName(n, name)) ? cur.filter((n) => !sameName(n, name)) : [...cur, name];
+    setSelected(next);
+    if (!next.length) {
       workupAbort.current?.abort();
       setWorkup(WORKUP_INIT);
       return;
     }
-    if (paused && workup.result) return;
-    if (workup.key === workupKey && workup.status !== 'error') return;
-    setWorkup((s) => ({ ...s, status: 'waiting' }));
-    const names = [...selected];
-    // Selection changes should feel immediate; context changes wait for the debounce.
-    const delay = workup.forDiagnoses.join('|').toLowerCase() === selectedKey ? DEBOUNCE_MS : 250;
-    const t = setTimeout(() => void runWorkup(workupKey, names), delay);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workupKey, paused]);
-
-  const toggleSelected = useCallback((name: string) => {
-    setSelected((cur) => (cur.some((n) => sameName(n, name)) ? cur.filter((n) => !sameName(n, name)) : [...cur, name]));
-  }, []);
-
-  const refresh = useCallback(() => {
-    if (!hasComplaints) return;
-    void runDifferentials(ctxKey);
-    if (selected.length) void runWorkup(workupKey, [...selected]);
-  }, [hasComplaints, runDifferentials, ctxKey, selected, runWorkup, workupKey]);
+    // Selecting a diagnosis is an explicit ask for workup. Field edits do not re-run it.
+    const key = `${next.join('|').toLowerCase()}##${JSON.stringify(ctxRef.current)}`;
+    void runWorkup(key, next);
+  }, [runWorkup]);
 
   const markAdded = (k: string) => setAdded((a) => (a.includes(k) ? a : [...a, k]));
 
@@ -165,14 +146,15 @@ export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<
     setSelected([]);
     setWorkup(WORKUP_INIT);
     setAdded([]);
+    setStarted(false);
   }, []);
 
   const isAdded = (k: string) => added.includes(k);
-  const stale = diff.status === 'done' && diff.key !== ctxKey;
-  const refinedLabel = diff.signals.length > 1 ? `Refined with ${diff.signals.slice(1).map((s) => s.toLowerCase()).join(', ')}` : diff.signals.length === 1 ? 'Based on complaints' : '';
+  const stale = started && diff.status === 'done' && diff.key !== ctxKey;
+  const refinedLabel = diff.signals.length > 1 ? `Based on ${diff.signals.map((s) => s.toLowerCase()).join(', ')}` : diff.signals.length === 1 ? `Based on ${diff.signals[0].toLowerCase()}` : '';
 
   return {
-    paused, setPaused, diff, selected, toggleSelected, workup, refresh, reset, hasComplaints, signals,
+    diff, selected, toggleSelected, workup, startInterpretation, reset, canInterpret, missingSections, signals, started,
     addInvestigation, addMedication, addSelectedToDifferential, isAdded, stale, refinedLabel,
   };
 }
