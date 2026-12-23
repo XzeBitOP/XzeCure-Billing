@@ -44,7 +44,7 @@ function medLine(m: SuggestedMedication) {
 /** Live AI clinical reasoning panel. Suggestions only; never printed. Runs only when the doctor asks. */
 export default function LiveClinicalPanel({ live, className = '' }: { live: LiveClinical; className?: string }) {
   const [open, setOpen] = useState(true);
-  const { diff, workup, selected, started, stale, canInterpret, missingSections } = live;
+  const { diff, workup, selected, started, stale, canInterpret } = live;
   const busy = diff.status === 'analyzing';
   const workupBusy = workup.status === 'analyzing';
 
@@ -72,7 +72,7 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
             </span>
           </span>
           <span className="mt-0.5 block text-xs leading-snug text-indigo-900/70">
-            Enter history, vitals, examination, images and reports first. Interpretation starts only when you tap the button. Suggestions only; nothing is added unless you click.
+            Suggestions only. Nothing is added unless you click.
           </span>
         </span>
         <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-indigo-700 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -81,17 +81,7 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
       {open && (
         <div className="space-y-4 px-4 pb-4">
           {!started && (
-            <div className="space-y-2">
-              <p className="text-sm leading-snug text-slate-700">Enter the details, then tap Start interpretation.</p>
-              {missingSections.length > 0 && (
-                <ul className="space-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">
-                  <li className="font-semibold text-slate-500">Still empty (optional):</li>
-                  {missingSections.map((s) => (
-                    <li key={s}>· {s}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <p className="text-sm leading-snug text-slate-700">Fill in the notes above, then tap Start interpretation.</p>
           )}
 
           {showStart && (

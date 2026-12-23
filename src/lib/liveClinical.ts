@@ -111,13 +111,3 @@ export function hasClinicalDetails(ctx: LiveContext): boolean {
     ctx.reportFindings
   );
 }
-
-/** Gentle checklist of key sections that are still empty. Never blocks interpretation. */
-export function emptyKeySections(data: PrescriptionData): string[] {
-  const missing: string[] = [];
-  if (!Object.values(data.vitals).some((v) => v.trim())) missing.push('Vitals');
-  const systemic = (['general', 'cvs', 'rs', 'cns', 'abdomen'] as const).some((k) => data.examination[k].trim());
-  if (!systemic) missing.push('Systemic exam (chest, CVS, CNS / sensorium, abdomen)');
-  if (!data.examination.local.trim()) missing.push('Local exam');
-  return missing;
-}

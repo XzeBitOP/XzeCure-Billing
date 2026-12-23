@@ -3,7 +3,6 @@ import type { PrescriptionData, Medication } from './types';
 import { appendLine } from '../../lib/clinicalAssist';
 import {
   LiveAiError,
-  emptyKeySections,
   hasClinicalDetails,
   liveContextFrom,
   requestDifferentials,
@@ -35,7 +34,6 @@ export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<
   const ctxKey = useMemo(() => JSON.stringify(ctx), [ctx]);
   const signals = useMemo(() => signalsOf(ctx), [ctx]);
   const canInterpret = hasClinicalDetails(ctx);
-  const missingSections = useMemo(() => emptyKeySections(data), [data]);
 
   const [diff, setDiff] = useState<DiffState>(DIFF_INIT);
   const [selected, setSelected] = useState<string[]>([]);
@@ -154,7 +152,7 @@ export function useLiveClinical(data: PrescriptionData, update: (patch: Partial<
   const refinedLabel = diff.signals.length > 1 ? `Based on ${diff.signals.map((s) => s.toLowerCase()).join(', ')}` : diff.signals.length === 1 ? `Based on ${diff.signals[0].toLowerCase()}` : '';
 
   return {
-    diff, selected, toggleSelected, workup, startInterpretation, reset, canInterpret, missingSections, signals, started,
+    diff, selected, toggleSelected, workup, startInterpretation, reset, canInterpret, signals, started,
     addInvestigation, addMedication, addSelectedToDifferential, isAdded, stale, refinedLabel,
   };
 }
