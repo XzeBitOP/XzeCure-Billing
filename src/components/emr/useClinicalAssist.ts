@@ -37,6 +37,8 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
   const lastModeRef = useRef<AssistMode>('full');
   const dataRef = useRef(data);
   dataRef.current = data;
+  /** Last complaints text that was sent for polish, so blur does not re-run the same wording. */
+  const lastPolishSourceRef = useRef('');
 
   const run = useCallback(async (mode: AssistMode) => {
     const current = dataRef.current;
@@ -48,9 +50,18 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    if (mode === 'polish') lastPolishSourceRef.current = current.complaints;
     setState((s) => ({ ...s, status: 'loading', loadingMode: mode, error: '' }));
     try {
       const result = await requestClinicalAssist(current, mode, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const refined = mode === 'polish' ? result.refined_complaints?.trim() : '';
+      // Auto-apply polish only if the doctor has not edited the field while the request was in flight.
+      const canApplyPolish = mode === 'polish' && !!refined && dataRef.current.complaints === current.complaints;
+      if (canApplyPolish && refined !== current.complaints) {
+        update({ complaints: refined });
+        lastPolishSourceRef.current = refined;
+      }
       setState((s) => {
         const merged: AssistResult =
           mode === 'polish' && s.result
@@ -73,14 +84,24 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
           addedDx: fresh ? [] : s.addedDx,
           addedEx: fresh ? [] : s.addedEx,
           addedInv: fresh ? [] : s.addedInv,
+          undo: canApplyPolish && refined !== current.complaints ? { previous: current.complaints, applied: refined } : s.undo,
         };
       });
     } catch (err) {
       if ((err as { name?: string })?.name === 'AbortError') return;
+      if (mode === 'polish') lastPolishSourceRef.current = '';
       const message = err instanceof AssistError ? err.message : 'AI suggestions are not available just now. Your notes are safe and unchanged.';
       setState((s) => ({ ...s, status: 'error', loadingMode: null, error: message }));
     }
-  }, []);
+  }, [update]);
+
+  /** Polish once the doctor leaves the complaints field, if the text is new and non-empty. */
+  const polishComplaintsIfNeeded = useCallback(() => {
+    const text = dataRef.current.complaints;
+    if (!text.trim()) return;
+    if (text === lastPolishSourceRef.current) return;
+    void run('polish');
+  }, [run]);
 
   const applyComplaints = useCallback(() => {
     const refined = state.result?.refined_complaints?.trim();
@@ -93,6 +114,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
   const undoComplaints = useCallback(() => {
     if (!state.undo) return;
     update({ complaints: state.undo.previous });
+    lastPolishSourceRef.current = '';
     setState((s) => ({ ...s, undo: null }));
   }, [state.undo, update]);
 
@@ -148,6 +170,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
+    lastPolishSourceRef.current = '';
     setState(INITIAL);
   }, []);
 
@@ -155,7 +178,7 @@ export function useClinicalAssist(data: PrescriptionData, update: (patch: Partia
   const canUndo = !!state.undo && data.complaints === state.undo.applied;
   const stale = state.status === 'done' && !!state.basedOn && state.basedOn !== data.complaints && !canUndo;
 
-  return { state, run, retry, applyComplaints, undoComplaints, addDiagnosis, addExamination, addInvestigation, setAdviceDraft, setFollowDraft, applyAdvice, applyFollowUp, reset, canUndo, stale };
+  return { state, run, retry, polishComplaintsIfNeeded, applyComplaints, undoComplaints, addDiagnosis, addExamination, addInvestigation, setAdviceDraft, setFollowDraft, applyAdvice, applyFollowUp, reset, canUndo, stale };
 }
 
 export type ClinicalAssist = ReturnType<typeof useClinicalAssist>;

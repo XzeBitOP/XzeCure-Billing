@@ -56,19 +56,21 @@ export default function EMRForm({ data, update, assist, live }: Props) {
           <SectionClinical
             data={data}
             update={update}
-            onPolishComplaints={assist ? () => assist.run('polish') : undefined}
+            onComplaintsLeave={assist ? () => assist.polishComplaintsIfNeeded() : undefined}
             polishing={assist?.state.loadingMode === 'polish'}
+            canUndoPolish={!!assist?.canUndo}
+            onUndoPolish={assist ? () => assist.undoComplaints() : undefined}
             afterComplaints={
-              (assist || live) && (
-                <div className="space-y-3 xl:hidden">
-                  {live && <LiveClinicalPanel live={live} />}
-                  {assist && <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />}
+              assist && (
+                <div className="xl:hidden">
+                  <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />
                 </div>
               )
             }
           />
           <SectionClinicalMedia data={data} update={update} />
           <SectionPatientReports data={data} update={update} />
+          {live && <LiveClinicalPanel live={live} />}
           <SectionDiagnosis data={data} update={update} />
           <SectionMedications data={data} update={update} />
           <SectionInvestigationsAdvice data={data} update={update} />
@@ -77,10 +79,9 @@ export default function EMRForm({ data, update, assist, live }: Props) {
           <SectionProcedures data={data} update={update} />
           <SectionRemarks data={data} update={update} />
         </div>
-        {(assist || live) && (
+        {assist && (
           <aside className="hidden xl:block xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto space-y-3">
-            {live && <LiveClinicalPanel live={live} />}
-            {assist && <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />}
+            <ClinicalAssistPanel assist={assist} hasComplaints={hasComplaints} />
           </aside>
         )}
       </div>
