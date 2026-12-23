@@ -87,7 +87,7 @@ export default function PdfImportButton({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-60"
+          className="glass-pill inline-flex items-center gap-2 border border-slate-300 bg-white/90 px-4 py-2.5 text-sm font-bold text-slate-900 hover:bg-white disabled:opacity-60"
           data-testid="pdf-import-button"
         >
           {loading ? (
@@ -97,7 +97,7 @@ export default function PdfImportButton({
           )}
           {loading ? "Reading PDF…" : "Import from PDF"}
         </button>
-        <span className="text-xs text-slate-500">Fills patient details from an old bill, consultation note or report. Read only on this device.</span>
+        <span className="text-xs text-slate-700">Fills patient details from an old bill, consultation note or report. Read only on this device.</span>
       </div>
       {banner && (
         <div className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold ${toneCls}`} role="status" data-testid="pdf-import-banner">

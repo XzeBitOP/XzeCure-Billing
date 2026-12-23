@@ -1,21 +1,125 @@
 @import "tailwindcss";
 
+:root {
+  --glass-ink: #0f172a;
+  --glass-muted: #334155;
+  --glass-line: rgba(255, 255, 255, 0.72);
+  --glass-fill: rgba(255, 255, 255, 0.78);
+  --glass-fill-strong: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.35), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', sans-serif;
-  background-color: #f8fafc;
+  color: var(--glass-ink);
+  background-color: #e7f3f1;
+  background-image:
+    radial-gradient(900px 520px at 8% -10%, rgba(45, 212, 191, 0.28), transparent 60%),
+    radial-gradient(780px 480px at 100% 0%, rgba(56, 189, 248, 0.22), transparent 58%),
+    radial-gradient(700px 420px at 70% 100%, rgba(74, 222, 128, 0.16), transparent 62%),
+    linear-gradient(180deg, #f4fbf9 0%, #e7f1f4 48%, #eef6f3 100%);
+  background-attachment: fixed;
+}
+
+.glass-page {
+  background: transparent;
+}
+
+.glass-card {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+  border-radius: 1.35rem;
+}
+
+.glass-bar {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 12px 32px -16px rgba(15, 23, 42, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.glass-header {
+  background: rgba(15, 40, 48, 0.78);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px -18px rgba(15, 23, 42, 0.55);
+}
+
+.glass-input {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #94a3b8;
+  color: #0f172a;
+  border-radius: 0.9rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.glass-input::placeholder {
+  color: #475569;
+}
+
+.glass-pill {
+  border-radius: 999px;
+  transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.glass-pill:hover {
+  transform: translateY(-1px);
+}
+
+.glass-pill:active {
+  transform: scale(0.98);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-card,
+  .glass-bar,
+  .glass-header {
+    -webkit-backdrop-filter: blur(18px) saturate(1.35);
+    backdrop-filter: blur(18px) saturate(1.35);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-card,
+  .glass-bar {
+    background: #f8fffd;
+  }
+  .glass-header {
+    background: #0f2830;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-pill,
+  .glass-pill:hover,
+  .glass-pill:active {
+    transition: none;
+    transform: none;
+  }
 }
 
 .custom-scroll::-webkit-scrollbar { width: 4px; }
 .custom-scroll::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); border-radius: 10px; }
 .cart-gradient { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); }
-input:focus, textarea:focus, select:focus { outline: 2px solid #22c55e; outline-offset: 1px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #0f766e; outline-offset: 2px; }
 .service-card:active { transform: scale(0.98); }
 input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 @media print {
-  body { background: white !important; }
+  body {
+    background: white !important;
+    background-image: none !important;
+  }
   .no-print { display: none !important; }
   .print-only { display: block !important; }
+  .glass-card,
+  .glass-bar,
+  .glass-header,
+  .glass-input {
+    background: white !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
   @page { margin: 12mm; }
 }
 .print-only { display: none; }

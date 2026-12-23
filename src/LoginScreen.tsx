@@ -32,13 +32,13 @@ export default function LoginScreen({
   };
 
   const field =
-    "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-slate-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-600/20";
+    "glass-input w-full px-4 py-3 text-base text-slate-900 outline-none";
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-sm bg-white rounded-2xl shadow-lg border border-slate-200 p-6 sm:p-8">
+    <div className="glass-page min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div className="glass-card w-full max-w-sm p-6 sm:p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="bg-slate-900 p-2 rounded-xl">
+          <div className="bg-slate-900 p-2 rounded-2xl">
             <img src={LOGO_URL} className="w-8 h-8" alt="XzeCure" />
           </div>
           <div>
@@ -48,7 +48,7 @@ export default function LoginScreen({
             </span>
           </div>
         </div>
-        <p className="text-sm text-slate-500 mb-5">Sign in with your username and password.</p>
+        <p className="text-sm text-slate-700 mb-5">Sign in with your username and password.</p>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
             <label htmlFor="login-username" className="block text-xs font-bold text-slate-700 mb-1.5">Username</label>
@@ -94,12 +94,12 @@ export default function LoginScreen({
           <button
             type="submit"
             disabled={isSubmitting || !username.trim() || !password}
-            className="w-full bg-slate-900 hover:bg-black text-white py-3.5 rounded-xl font-bold transition-all active:scale-[0.98] disabled:opacity-40"
+            className="glass-pill w-full bg-slate-900 hover:bg-black text-white py-3.5 font-bold disabled:opacity-40"
           >
             {isSubmitting ? "Signing in…" : "Sign in"}
           </button>
         </form>
-        <p className="text-xs text-slate-400 mt-6 text-center">Need help? {CONTACT.email}</p>
+        <p className="text-xs text-slate-700 mt-6 text-center">Need help? {CONTACT.email}</p>
       </div>
     </div>
   );

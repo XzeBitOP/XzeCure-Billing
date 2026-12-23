@@ -227,22 +227,22 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
     setTimeout(restore, 60000);
   };
 
-  const btn = 'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 sm:px-4 py-2.5 text-sm font-bold transition-colors disabled:opacity-50';
+  const btn = 'glass-pill inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 text-sm font-bold disabled:opacity-50';
 
   return (
-    <div className="min-h-screen bg-slate-100 print:min-h-0 print:bg-white">
+    <div className="glass-page min-h-screen print:min-h-0 print:bg-white">
       <style>{printCss(record)}</style>
 
       {/* Screen only */}
       <div className="print:hidden">
-        <div className="bg-white border-b border-slate-200">
-          <div className="max-w-7xl mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="px-3 sm:px-5 pt-3">
+          <div className="glass-card max-w-7xl mx-auto px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1">
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 leading-tight">Consultation Notes</h1>
-              <p className="text-xs text-slate-500">Fill, print, hand to the patient. Nothing is saved: use New patient between patients.</p>
+              <p className="text-xs text-slate-700">Fill, print, hand to the patient. Nothing is saved: use New patient between patients.</p>
             </div>
-            <div className="ml-auto flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <span className="rounded-lg bg-slate-100 px-2 py-1 font-mono text-slate-700">{data.id}</span>
+            <div className="ml-auto flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <span className="rounded-full bg-white/90 border border-slate-300 px-2.5 py-1 font-mono text-slate-800">{data.id}</span>
               <span data-testid="rx-header-datetime">{formatDateDMY(record.date)}, {formatTime12(record.time)}</span>
             </div>
           </div>
@@ -268,7 +268,7 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
         {view === 'edit' ? (
           <EMRForm data={record} update={updateData} assist={assist} live={live} />
         ) : (
-          <div className="py-6 pb-32 overflow-x-auto flex justify-center bg-slate-200 min-h-screen">
+          <div className="py-6 pb-32 overflow-x-auto flex justify-center min-h-screen">
             <div className="origin-top scale-[0.45] sm:scale-[0.62] md:scale-75 lg:scale-90 xl:scale-100 shadow-2xl">
               <PDFPreview data={record} id="rx-screen" />
             </div>
@@ -276,9 +276,9 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
         )}
 
         {/* Sticky action bar */}
-        <div className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur shadow-[0_-6px_16px_-8px_rgba(15,23,42,0.25)] pb-[env(safe-area-inset-bottom)]">
-          <div className="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex items-center gap-2">
-            <button type="button" onClick={newPatient} className={`${btn} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`} title="Clear the patient and start fresh">
+        <div className="fixed bottom-3 inset-x-3 z-40 pb-[env(safe-area-inset-bottom)]">
+          <div className="glass-bar max-w-7xl mx-auto rounded-full px-3 sm:px-4 py-2 flex items-center gap-2">
+            <button type="button" onClick={newPatient} className={`${btn} border border-slate-300 bg-white/90 text-slate-900 hover:bg-white`} title="Clear the patient and start fresh">
               <UserPlus className="w-4 h-4" aria-hidden="true" />
               <span className="hidden sm:inline">New patient</span>
               <span className="sm:hidden">New</span>
@@ -287,7 +287,7 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
               <button
                 type="button"
                 onClick={() => setView((v) => (v === 'edit' ? 'preview' : 'edit'))}
-                className={`${btn} bg-slate-100 text-slate-800 hover:bg-slate-200`}
+                className={`${btn} bg-white/80 text-slate-900 hover:bg-white`}
               >
                 {view === 'edit' ? <Eye className="w-4 h-4" aria-hidden="true" /> : <PencilLine className="w-4 h-4" aria-hidden="true" />}
                 <span className="hidden sm:inline">{view === 'edit' ? 'Preview' : 'Edit'}</span>
@@ -295,7 +295,7 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
               <button type="button" onClick={print} className={`${btn} bg-slate-900 text-white hover:bg-black`} title="Print an A4 copy (Ctrl/Cmd + P)">
                 <Printer className="w-4 h-4" aria-hidden="true" /> Print
               </button>
-              <button type="button" onClick={downloadPdf} disabled={pdfState === 'generating'} className={`${btn} bg-green-600 text-white hover:bg-green-700`} title="Opens the print window: choose Save as PDF. Sharp, selectable text.">
+              <button type="button" onClick={downloadPdf} disabled={pdfState === 'generating'} className={`${btn} bg-teal-800 text-white hover:bg-teal-900`} title="Opens the print window: choose Save as PDF. Sharp, selectable text.">
                 {pdfState === 'generating' ? (
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden="true" />
                 ) : (

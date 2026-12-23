@@ -88,7 +88,7 @@ export async function requestWorkup(ctx: LiveContext, selectedDiagnoses: string[
   return (await post({ mode: 'workup_and_plan', ...ctx, selectedDiagnoses }, signal)) as WorkupResult;
 }
 
-/** Which signals are present, for the "Refined with …" label. */
+/** Which signals are present, for the "Based on …" label. */
 export function signalsOf(ctx: LiveContext): string[] {
   const out: string[] = [];
   if (ctx.complaints) out.push('Complaints');
@@ -98,4 +98,16 @@ export function signalsOf(ctx: LiveContext): string[] {
   if (ctx.mediaFindings.length) out.push('Clinical Media');
   if (ctx.reportFindings) out.push('Report Findings');
   return out;
+}
+
+/** True when there is enough clinical detail to ask for an interpretation. */
+export function hasClinicalDetails(ctx: LiveContext): boolean {
+  return !!(
+    ctx.complaints ||
+    Object.keys(ctx.vitals).length ||
+    ctx.history ||
+    ctx.examNotes ||
+    ctx.mediaFindings.length ||
+    ctx.reportFindings
+  );
 }

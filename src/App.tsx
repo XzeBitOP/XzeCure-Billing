@@ -70,7 +70,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-400 font-bold uppercase tracking-widest text-sm">
+      <div className="glass-page min-h-screen flex items-center justify-center text-slate-700 font-bold uppercase tracking-widest text-sm">
         Loading
       </div>
     );

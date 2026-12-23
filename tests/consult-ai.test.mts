@@ -43,9 +43,11 @@ test('media: cleans JSON and fenced descriptions', () => {
   assert.equal(cleanDescription(''), '');
 });
 
-test('clinical: differentials need complaints or media findings', () => {
+test('clinical: differentials need some clinical detail, not only complaints', () => {
   assert.ok('error' in sanitizeClinicalInput({ mode: 'differentials' }));
   assert.ok(!('error' in sanitizeClinicalInput({ mode: 'differentials', mediaFindings: ['Photo 1: swollen knee'] })));
+  assert.ok(!('error' in sanitizeClinicalInput({ mode: 'differentials', vitals: { bp: '90/60' } })));
+  assert.ok(!('error' in sanitizeClinicalInput({ mode: 'differentials', examNotes: 'RS: crepts' })));
 });
 
 test('clinical: workup needs a selected diagnosis', () => {

@@ -60,12 +60,12 @@ export default function DateTimeChoiceCard({
   idPrefix: string;
   tone?: "slate" | "blue";
 }) {
-  const active = tone === "blue" ? "bg-blue-700 text-white border-blue-700" : "bg-slate-900 text-white border-slate-900";
-  const idle = "bg-white text-slate-700 border-slate-300 hover:bg-slate-50";
-  const option = "flex-1 min-w-[150px] rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors text-left";
+  const active = tone === "blue" ? "bg-teal-800 text-white border-teal-800" : "bg-slate-900 text-white border-slate-900";
+  const idle = "bg-white/90 text-slate-800 border-slate-300 hover:bg-white";
+  const option = "glass-pill flex-1 min-w-[150px] border px-3 py-2.5 text-sm font-bold text-left";
   return (
     <section
-      className="no-print print:hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-4"
+      className="no-print print:hidden glass-card p-4"
       aria-labelledby={`${idPrefix}-dt-title`}
       data-testid={`${idPrefix}-datetime-card`}
     >
@@ -73,7 +73,7 @@ export default function DateTimeChoiceCard({
         <h2 id={`${idPrefix}-dt-title`} className="text-sm font-black text-slate-900">
           Which date &amp; time should go on this {idPrefix === "bill" ? "bill" : "consultation note"}?
         </h2>
-        <p className="text-xs font-semibold text-slate-500" data-testid={`${idPrefix}-datetime-display`}>
+        <p className="text-xs font-semibold text-slate-700" data-testid={`${idPrefix}-datetime-display`}>
           {choice.mode === "today" ? "Today: " : "Manual: "}
           <span className="text-slate-900 font-black">{formatDateTimeDisplay(resolved.date, resolved.time)}</span>
         </p>
@@ -103,26 +103,26 @@ export default function DateTimeChoiceCard({
       {choice.mode === "manual" && (
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 mb-1">Date</span>
+            <span className="block text-xs font-semibold text-slate-700 mb-1">Date</span>
             <input
               type="date"
               value={choice.date}
               onChange={(e) => onChange({ date: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-semibold"
+              className="glass-input w-full px-3 py-2.5 text-sm font-semibold"
               data-testid={`${idPrefix}-manual-date`}
             />
           </label>
           <label className="block">
-            <span className="block text-xs font-semibold text-slate-600 mb-1">Time</span>
+            <span className="block text-xs font-semibold text-slate-700 mb-1">Time</span>
             <input
               type="time"
               value={choice.time}
               onChange={(e) => onChange({ time: e.target.value })}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-semibold"
+              className="glass-input w-full px-3 py-2.5 text-sm font-semibold"
               data-testid={`${idPrefix}-manual-time`}
             />
           </label>
-          <p className="col-span-2 text-xs text-slate-500">
+          <p className="col-span-2 text-xs text-slate-700">
             Backdating a pending bill or consultation paper: the printed / PDF copy will show{" "}
             <span className="font-bold text-slate-800">{formatDateTimeDisplay(resolved.date, resolved.time)}</span>.
           </p>

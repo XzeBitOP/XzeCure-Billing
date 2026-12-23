@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Activity, ClipboardList, HeartPulse, Sparkles, Stethoscope } from 'lucide-react';
+import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
+import { Activity, ClipboardList, HeartPulse, Stethoscope } from 'lucide-react';
 import { PrescriptionData } from './types';
 import { Card, ChipToggle, Field, inputCls, textareaCls } from './ui';
 
@@ -27,22 +27,49 @@ const EXAMS: Array<{ key: ExamKey; label: string; wide?: boolean }> = [
   { key: 'local', label: 'Local examination', wide: true },
 ];
 
+function focusNextAfterComplaints() {
+  const next = document.getElementById('history-additional');
+  if (!next) return;
+  next.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  next.focus();
+}
+
 export default function SectionClinical({
   data,
   update,
-  onPolishComplaints,
+  onComplaintsLeave,
   polishing = false,
+  canUndoPolish = false,
+  onUndoPolish,
   afterComplaints,
 }: {
   data: PrescriptionData;
   update: (data: Partial<PrescriptionData>) => void;
-  onPolishComplaints?: () => void;
+  onComplaintsLeave?: () => void;
   polishing?: boolean;
+  canUndoPolish?: boolean;
+  onUndoPolish?: () => void;
   afterComplaints?: ReactNode;
 }) {
   const toggleHistory = (item: string) => {
     const cur = data.history.conditions;
     update({ history: { ...data.history, conditions: cur.includes(item) ? cur.filter((i) => i !== item) : [...cur, item] } });
+  };
+
+  const leaveComplaints = (e: FocusEvent<HTMLTextAreaElement>) => {
+    onComplaintsLeave?.();
+    const next = e.relatedTarget as HTMLElement | null;
+    // If the doctor tapped another control, leave focus there. Done/Next on mobile usually has no related target.
+    if (!next || next === document.body) focusNextAfterComplaints();
+  };
+
+  const onComplaintsKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const mobile = window.matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+    // On mobile, Enter / Done / Next finishes the field. Desktop Enter still inserts a new line.
+    if (mobile && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
   };
 
   return (
@@ -69,24 +96,26 @@ export default function SectionClinical({
       <Card
         title="Presenting complaints"
         icon={<ClipboardList className="w-4 h-4 text-green-600" />}
-        subtitle="Type briefly, e.g. “headache, fever for one week”."
-        actions={
-          onPolishComplaints && (
-            <button
-              type="button"
-              onClick={onPolishComplaints}
-              disabled={polishing || !data.complaints.trim()}
-              className="print:hidden inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-40"
-              title="Ask AI to rewrite the complaints in clinical wording. Nothing changes until you apply it."
-            >
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              {polishing ? 'Polishing…' : 'Polish with AI'}
-            </button>
-          )
-        }
+        subtitle="Type briefly, e.g. “headache, fever for one week”. Leaving the field polishes the wording."
       >
         <label htmlFor="complaints" className="sr-only">Presenting complaints</label>
-        <textarea id="complaints" className={`${textareaCls} min-h-[96px]`} value={data.complaints} onChange={(e) => update({ complaints: e.target.value })} />
+        <textarea
+          id="complaints"
+          enterKeyHint="done"
+          className={`${textareaCls} min-h-[96px]`}
+          value={data.complaints}
+          onChange={(e) => update({ complaints: e.target.value })}
+          onBlur={leaveComplaints}
+          onKeyDown={onComplaintsKeyDown}
+        />
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          {polishing && <span className="font-semibold text-violet-700" aria-live="polite">Polishing...</span>}
+          {canUndoPolish && onUndoPolish && (
+            <button type="button" onClick={onUndoPolish} className="font-bold text-violet-800 underline-offset-2 hover:underline">
+              Undo polish
+            </button>
+          )}
+        </div>
       </Card>
 
       {afterComplaints}
