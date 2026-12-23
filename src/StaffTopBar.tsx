@@ -22,14 +22,14 @@ export default function StaffTopBar({
   onSignOut: () => void;
 }) {
   return (
-    <header className="no-print print:hidden bg-slate-900 text-white">
+    <header className="no-print print:hidden glass-header sticky top-0 z-30 text-white">
       <div className="max-w-7xl mx-auto px-3 sm:px-5 h-12 flex items-center gap-2 sm:gap-4">
         <div className="flex items-center gap-2 shrink-0">
-          <img src={LOGO_URL} alt="" className="w-6 h-6 rounded-md bg-white/10 p-0.5" />
+          <img src={LOGO_URL} alt="" className="w-6 h-6 rounded-full bg-white/15 p-0.5" />
           <span className="hidden sm:inline text-sm font-black tracking-tight">XzeCure Staff</span>
         </div>
 
-        <nav aria-label="Staff tools" className="flex items-center gap-1 bg-white/10 rounded-xl p-1 min-w-0">
+        <nav aria-label="Staff tools" className="flex items-center gap-1 bg-white/12 rounded-full p-1 min-w-0">
           {TABS.map(({ id, label, short, href, Icon }) => {
             const active = id === section;
             return (
@@ -42,8 +42,8 @@ export default function StaffTopBar({
                   e.preventDefault();
                   onNavigate(id);
                 }}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
-                  active ? "bg-white text-slate-900 shadow-sm" : "text-white/75 hover:text-white hover:bg-white/10"
+                className={`glass-pill flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-bold whitespace-nowrap ${
+                  active ? "bg-white text-slate-900 shadow-sm" : "text-white hover:bg-white/15"
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -55,13 +55,13 @@ export default function StaffTopBar({
         </nav>
 
         <div className="ml-auto flex items-center gap-2 min-w-0">
-          <span className="hidden md:block text-xs text-white/60 truncate max-w-[220px]" title={username || undefined}>
+          <span className="hidden md:block text-xs text-white/90 truncate max-w-[220px]" title={username || undefined}>
             {username}
           </span>
           <button
             type="button"
             onClick={onSignOut}
-            className="flex items-center gap-1.5 text-xs font-bold text-white/75 hover:text-white px-2 py-1.5 rounded-lg hover:bg-white/10"
+            className="glass-pill flex items-center gap-1.5 text-xs font-bold text-white px-2.5 py-1.5 hover:bg-white/15"
             title="Sign out"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />

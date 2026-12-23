@@ -28,7 +28,7 @@ export default function ClinicalAssistPanel({ assist, hasComplaints, className =
   const r = state.result;
 
   return (
-    <section aria-label="AI clinical assist" className={`no-print print:hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-white shadow-sm ${className}`}>
+    <section aria-label="AI clinical assist" className={`no-print print:hidden glass-card ${className}`}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -37,8 +37,8 @@ export default function ClinicalAssistPanel({ assist, hasComplaints, className =
       >
         <Sparkles className="w-5 h-5 text-violet-600 shrink-0 mt-0.5" aria-hidden="true" />
         <span className="flex-1 min-w-0">
-          <span className="block text-sm font-black text-violet-950">AI Suggestions — Consultant Decision Only</span>
-          <span className="block text-xs text-violet-900/70 mt-0.5 leading-snug">
+          <span className="block text-sm font-black text-slate-900">AI Suggestions — Consultant Decision Only</span>
+          <span className="block text-xs text-slate-700 mt-0.5 leading-snug">
             Suggestions only, not clinical decisions. Nothing is added to your notes or prescription unless you click to apply.
           </span>
         </span>
@@ -52,7 +52,7 @@ export default function ClinicalAssistPanel({ assist, hasComplaints, className =
               type="button"
               onClick={() => run('full')}
               disabled={loading || !hasComplaints}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-violet-700 px-3.5 py-2 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:opacity-40"
+              className="glass-pill inline-flex items-center gap-1.5 bg-teal-800 px-3.5 py-2 text-sm font-bold text-white hover:bg-teal-900 disabled:opacity-40"
             >
               <Sparkles className="w-4 h-4" aria-hidden="true" />
               {state.loadingMode === 'full' ? 'Thinking…' : r ? 'Refresh suggestions' : 'Get AI Suggestions'}

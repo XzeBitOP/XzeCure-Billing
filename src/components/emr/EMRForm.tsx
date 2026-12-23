@@ -26,11 +26,11 @@ function PracticeCard({ data, update }: Props) {
   const [open, setOpen] = useState(false);
   const summary = data.organization.name || 'Organization not set';
   return (
-    <section className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+    <section className="glass-card">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="w-full flex items-center gap-2 p-4 sm:px-5 text-left">
         <Building2 className="w-4 h-4 text-green-600 shrink-0" aria-hidden="true" />
-        <span className="text-sm font-black uppercase tracking-wider text-slate-800">Clinic letterhead</span>
-        <span className="ml-1 text-xs text-slate-500 truncate min-w-0">{summary}</span>
+        <span className="text-sm font-black uppercase tracking-wider text-slate-900">Clinic letterhead</span>
+        <span className="ml-1 text-xs text-slate-700 truncate min-w-0">{summary}</span>
         <ChevronDown className={`w-4 h-4 text-slate-500 ml-auto shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (

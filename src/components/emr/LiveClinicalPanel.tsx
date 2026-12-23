@@ -60,18 +60,18 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
   const startLabel = busy ? 'Interpreting…' : started && diff.status === 'error' ? 'Try interpretation again' : 'Start interpretation';
 
   return (
-    <section aria-label="Live AI clinical reasoning" className={`no-print print:hidden rounded-2xl border border-indigo-200 bg-gradient-to-b from-indigo-50 to-white shadow-sm ${className}`}>
+    <section aria-label="Live AI clinical reasoning" className={`no-print print:hidden glass-card ${className}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-2 p-4 text-left">
         <Activity className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-black text-indigo-950">Live AI Clinical Assistant</span>
+            <span className="text-sm font-black text-slate-900">Live AI Clinical Assistant</span>
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${busy ? 'bg-violet-100 text-violet-800' : stale ? 'bg-amber-100 text-amber-800' : started && diff.status === 'done' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
               {busy && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-violet-600" aria-hidden="true" />}
               {statusText}
             </span>
           </span>
-          <span className="mt-0.5 block text-xs leading-snug text-indigo-900/70">
+          <span className="mt-0.5 block text-xs leading-snug text-slate-700">
             Suggestions only. Nothing is added unless you click.
           </span>
         </span>
@@ -90,7 +90,7 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
               data-testid="start-interpretation"
               onClick={live.startInterpretation}
               disabled={!canInterpret || busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-3 text-sm font-black text-white shadow-sm hover:bg-indigo-800 disabled:opacity-40"
+              className="glass-pill flex w-full items-center justify-center gap-2 bg-teal-800 px-4 py-3 text-sm font-black text-white hover:bg-teal-900 disabled:opacity-40"
             >
               {busy ? (
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />
@@ -109,7 +109,7 @@ export default function LiveClinicalPanel({ live, className = '' }: { live: Live
                 data-testid="rerun-interpretation"
                 onClick={live.startInterpretation}
                 disabled={!canInterpret}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-300 bg-white px-4 py-2.5 text-sm font-bold text-indigo-800 hover:bg-indigo-50 disabled:opacity-40"
+                className="glass-pill flex w-full items-center justify-center gap-2 border border-teal-700 bg-white/90 px-4 py-2.5 text-sm font-bold text-teal-950 hover:bg-white disabled:opacity-40"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden="true" /> Re-run interpretation
               </button>
