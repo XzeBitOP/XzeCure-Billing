@@ -30,6 +30,7 @@ One staff login (username checked case-insensitively). The server stores only a 
 - Consultation Notes does **not** save anything (no drafts, no database). Use **New patient** between patients; letterhead and doctor details are kept until the page is refreshed.
 - On `/dr`, the Live AI Clinical Assistant waits until the doctor taps **Start interpretation**. Typing, vitals, examination, image/video descriptions and report key findings do not start a differential on their own. After a result, edits show a hint and a **Re-run interpretation** button. Image/video AI descriptions and PDF key-findings extraction still run when those files are uploaded.
 - Leaving the complaints field polishes the wording automatically when the text is new. **Undo polish** restores the original text. Polish does not start the differential.
+- Agent notes for the 2026-12-23 consultation and UI changes: [`docs/CHANGELOG-AGENTS.md`](docs/CHANGELOG-AGENTS.md).
 
 ### AI Suggestions (`api/clinical-assist.ts`)
 
