@@ -1,4 +1,5 @@
 /** Client for POST /api/report-summary. Sends only scrubbed report text or scrubbed scanned page images. */
+import { compressImageFile } from './consultMedia';
 import type { ExtractedReport } from '../utils/pdfReportExtractor';
 import type { ReportAttachment } from '../components/emr/types';
 
@@ -11,6 +12,12 @@ export type ReportSummaryResponse = {
 };
 
 export class ReportSummaryError extends Error {}
+
+/** A photo of a paper report, read by AI the same way as a scanned one-page PDF. The original file name is not sent. */
+export async function extractReportImage(file: File): Promise<ExtractedReport> {
+  const base64 = await compressImageFile(file, 1600, 0.8);
+  return { fileName: 'Report photo', pageCount: 1, text: '', condensed: false, keptPages: [], scanned: true, images: [{ base64, mimeType: 'image/jpeg' }] };
+}
 
 export async function requestReportSummary(
   report: ExtractedReport,

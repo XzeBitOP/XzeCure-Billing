@@ -5,6 +5,7 @@ import Consultation from "./Consultation";
 import CampBatch from "./CampBatch";
 import StaffTopBar, { type StaffSection } from "./StaffTopBar";
 import { checkSession, logout } from "./lib/staffSession";
+import { FolderNotices } from "./components/OfflineFolder";
 
 /** /dr and /consultation open Consultation Notes; everything else opens Billing. */
 export function sectionFromPath(pathname: string): StaffSection {
@@ -46,6 +47,7 @@ function StaffHub({ username, onSignedOut }: { username: string; onSignedOut: ()
   return (
     <>
       <StaffTopBar section={section} username={username} onNavigate={navigate} onSignOut={signOut} />
+      <FolderNotices />
       {section === "consultation" ? <Consultation /> : section === "camp" ? <CampBatch /> : <BillingApp />}
     </>
   );

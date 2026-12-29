@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Camera, Film, Image as ImageIcon, Loader2, RefreshCw, Trash2, Upload, Video } from 'lucide-react';
 import { PrescriptionData, ClinicalImage } from './types';
 import { Card, textareaCls } from './ui';
+import type { IntakeResult, MediaIntakeRef } from './phoneIntake';
 import {
   MAX_IMAGES,
   MediaError,
@@ -11,7 +12,7 @@ import {
   extractVideoFrames,
 } from '../../lib/consultMedia';
 
-type Props = { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void };
+type Props = { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void; intakeRef?: MediaIntakeRef };
 
 type MediaStatus = { state: 'idle' | 'analyzing' | 'error'; message?: string };
 
@@ -25,7 +26,7 @@ function mediaContext(data: PrescriptionData): string {
   return [data.complaints.trim(), data.examination.local.trim() ? `Local exam: ${data.examination.local.trim()}` : ''].filter(Boolean).join('\n').slice(0, 600);
 }
 
-export default function SectionClinicalMedia({ data, update }: Props) {
+export default function SectionClinicalMedia({ data, update, intakeRef }: Props) {
   const [imageStatus, setImageStatus] = useState<Record<string, MediaStatus>>({});
   const [videoStatus, setVideoStatus] = useState<MediaStatus>({ state: 'idle' });
   const [videoUrl, setVideoUrl] = useState<string>('');
@@ -49,8 +50,10 @@ export default function SectionClinicalMedia({ data, update }: Props) {
 
   const setImgStatus = (id: string, status: MediaStatus) => setImageStatus((s) => ({ ...s, [id]: status }));
 
-  const patchImage = (id: string, patch: Partial<ClinicalImage>) =>
-    update({ images: dataRef.current.images.map((img) => (img.id === id ? { ...img, ...patch } : img)) });
+  const patchImage = (id: string, patch: Partial<ClinicalImage>) => {
+    dataRef.current = { ...dataRef.current, images: dataRef.current.images.map((img) => (img.id === id ? { ...img, ...patch } : img)) };
+    update({ images: dataRef.current.images });
+  };
 
   const analyzeImage = async (id: string, url: string) => {
     imageAborts.current[id]?.abort();
@@ -151,6 +154,52 @@ export default function SectionClinicalMedia({ data, update }: Props) {
 
   const full = data.images.length >= MAX_IMAGES;
   const hasVideo = !!videoUrl || !!data.videoNote.description.trim();
+
+  // Files arriving from a connected phone go through the same steps as files picked here.
+  const setImages = (images: ClinicalImage[]) => {
+    dataRef.current = { ...dataRef.current, images };
+    update({ images });
+  };
+  const takeImage = async (file: File, replaceId?: string): Promise<IntakeResult & { replaced?: ClinicalImage }> => {
+    let url: string;
+    try {
+      url = await compressImageFile(file);
+    } catch (err) {
+      return { ok: false, error: err instanceof MediaError ? err.message : 'Could not read this photo.' };
+    }
+    const cur = dataRef.current.images;
+    const img: ClinicalImage = { id: newId(), url, caption: '', site: '', notes: '', description: '' };
+    const replaced = cur.length >= MAX_IMAGES ? cur.find((i) => i.id === replaceId) : undefined;
+    if (replaced) {
+      imageAborts.current[replaced.id]?.abort();
+      setImages(cur.map((i) => (i.id === replaced.id ? img : i)));
+    } else if (cur.length >= MAX_IMAGES) {
+      return { ok: false, full: true, error: `All ${MAX_IMAGES} image slots are full.` };
+    } else setImages([...cur, img]);
+    setNotice('');
+    void analyzeImage(img.id, img.url);
+    return { ok: true, replaced };
+  };
+  const videoBusy = useRef(false);
+  const takeVideo = async (file: File, replace: boolean): Promise<IntakeResult> => {
+    if (!replace && (videoBusy.current || videoUrl || dataRef.current.videoNote.description.trim())) return { ok: false, full: true, error: 'A video is already attached.' };
+    videoBusy.current = true;
+    try {
+      const { duration, frames } = await extractVideoFrames(file);
+      setNotice('');
+      setVideoUrl(URL.createObjectURL(file));
+      setVideoDuration(duration);
+      setVideoFrames(frames);
+      update({ videoNote: { description: '', durationSec: Math.round(duration * 10) / 10 } });
+      void analyzeVideo(frames, duration);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof MediaError ? err.message : 'Could not read this video.' };
+    } finally {
+      videoBusy.current = false;
+    }
+  };
+  if (intakeRef) intakeRef.current = { addImage: (f) => takeImage(f), addVideo: (f) => takeVideo(f, false), swapImage: (f, id) => takeImage(f, id), replaceVideo: (f) => takeVideo(f, true) };
 
   return (
     <Card

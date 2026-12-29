@@ -137,6 +137,35 @@ export async function extractVideoFrames(file: File, count = VIDEO_FRAME_COUNT):
   }
 }
 
+/** Length of a clip in seconds, without extracting frames. */
+export async function readVideoDuration(file: File): Promise<number> {
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  try {
+    const loaded = waitEvent(video, 'loadedmetadata', 12000);
+    video.src = objectUrl;
+    video.load();
+    await loaded;
+    let duration = video.duration;
+    if (!Number.isFinite(duration)) {
+      await seekTo(video, 1e7).catch(() => undefined);
+      duration = video.duration;
+    }
+    if (!Number.isFinite(duration) || duration <= 0) throw new MediaError('Could not read the length of this video. Please try another clip.', 0);
+    if (duration > MAX_VIDEO_SECONDS + VIDEO_TOLERANCE_SECONDS) {
+      throw new MediaError(`This video is ${Math.round(duration)} seconds long. Please send a clip of 10 seconds or less.`, 0);
+    }
+    return duration;
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 async function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
   let res: Response;
   try {
