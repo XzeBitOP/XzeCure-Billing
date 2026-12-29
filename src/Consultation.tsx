@@ -8,6 +8,9 @@ import { useLiveClinical } from './components/emr/useLiveClinical';
 import DateTimeChoiceCard, { useDateTimeChoice } from './components/DateTimeChoiceCard';
 import PdfImportButton, { type ImportBanner } from './components/PdfImportButton';
 import { formatDateDMY, formatTime12 } from './lib/dateTime';
+import { archivePdf, hasFolder } from './lib/offlineFolder';
+import { renderArchivePdf } from './lib/archivePdf';
+import { useFolder } from './components/OfflineFolder';
 import { importedFieldLabels, type ParsedPatientPdf } from './utils/pdfPatientImport';
 
 /** Older versions kept an auto-saved draft here. This page no longer saves anything. */
@@ -199,7 +202,27 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
     setTimeout(() => document.getElementById('pt-name')?.focus(), 50);
   };
 
-  const print = () => window.print();
+  const folder = useFolder().folder;
+
+  /** Starts the optional offline copy right away; it never delays or blocks printing. */
+  const saveOfflineCopy = () => {
+    const el = printRef.current?.querySelector<HTMLElement>('#rx-print');
+    if (!el || !hasFolder() || !hasPatientContent(data)) return;
+    const org = (record.organization.name || 'Clinical Record').replace(/\s*home\s*health\s*care/gi, '').trim() || 'Clinical Record';
+    const job = renderArchivePdf(el, {
+      fit: fitScale(contentHeight(el)),
+      left: org + ' · Home Visit Record',
+      right: [record.patient.name.trim(), record.id, record.date].filter(Boolean).join(' · '),
+      title: 'Consultation ' + record.date + ' ' + record.id,
+    });
+    job.catch(() => undefined);
+    void archivePdf({ date: record.date, patientName: record.patient.name, id: record.id }, () => job);
+  };
+
+  const print = () => {
+    saveOfflineCopy();
+    window.print();
+  };
 
   /**
    * Save as PDF: opens the print window on the same A4 layout as Print, with the file name filled in.
@@ -210,6 +233,7 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
     setPdfState('generating');
     const el = printRef.current?.querySelector<HTMLElement>('#rx-print');
     if (el) await waitForImages(el);
+    saveOfflineCopy();
     const previousTitle = document.title;
     const safeName = (data.patient.name.trim() || 'Patient').replace(/[^\w.-]+/g, '_');
     document.title = `${safeName}_${record.date.replace(/-/g, '')}_${record.id}`;
@@ -239,7 +263,7 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
           <div className="glass-card max-w-7xl mx-auto px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1">
             <div className="min-w-0">
               <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 leading-tight">Consultation Notes</h1>
-              <p className="text-xs text-slate-700">Fill, print, hand to the patient. Nothing is saved: use New patient between patients.</p>
+              <p className="text-xs text-slate-700">{folder ? `Fill, print, hand to the patient. A PDF copy is saved to "${folder}". Use New patient between patients.` : 'Fill, print, hand to the patient. Nothing is saved: use New patient between patients.'}</p>
             </div>
             <div className="ml-auto flex items-center gap-2 text-xs font-semibold text-slate-700">
               <span className="rounded-full bg-white/90 border border-slate-300 px-2.5 py-1 font-mono text-slate-800">{data.id}</span>
@@ -265,9 +289,11 @@ export default function Consultation({ initialData }: { initialData?: Prescripti
           />
         </div>
 
-        {view === 'edit' ? (
+        {/* The form stays mounted behind the preview so a connected phone and attached video are kept. */}
+        <div className={view === 'edit' ? '' : 'hidden'}>
           <EMRForm data={record} update={updateData} assist={assist} live={live} />
-        ) : (
+        </div>
+        {view === 'preview' && (
           <div className="py-6 pb-32 overflow-x-auto flex justify-center min-h-screen">
             <div className="origin-top scale-[0.45] sm:scale-[0.62] md:scale-75 lg:scale-90 xl:scale-100 shadow-2xl">
               <PDFPreview data={record} id="rx-screen" />

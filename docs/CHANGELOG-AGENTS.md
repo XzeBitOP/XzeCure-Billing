@@ -2,6 +2,13 @@
 
 Notes for later coding agents. Read this before changing `/dr` consultation behaviour or the staff UI.
 
+## 2026-12-29 — QR phone capture and optional offline folder
+
+- `/capture` is public and authorised only by the single-session token in the URL fragment (`src/CapturePage.tsx`, `src/lib/captureLink.ts`, `api/capture.ts`, `api/_lib/captureRelay.ts`). Never move the token into the path or query.
+- Files go over a direct WebRTC link, or as end-to-end encrypted chunks through Vercel Runtime Cache. Vercel Blob was unavailable on this account. Do not log tokens or payloads.
+- The EMR form stays mounted behind the preview so the phone session survives.
+- `src/lib/offlineFolder.ts` and `src/lib/archivePdf.ts` save an optional local copy on Print / Save as PDF. The print flow itself is unchanged. Never send that data to a server.
+
 ## 2026-12-23 — by GitHub Coder (second editor bot), approved by Dr. Kenil Shah
 
 Approved for production with PR #10 and PR #11. Do not undo these behaviours unless the owner asks.

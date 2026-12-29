@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
+import PhoneConnect from './PhoneConnect';
+import type { MediaIntakeRef, ReportIntakeRef } from './phoneIntake';
 import { Building2, ChevronDown } from 'lucide-react';
 import { PrescriptionData } from './types';
 import SectionOrganization from './SectionOrganization';
@@ -46,6 +48,8 @@ function PracticeCard({ data, update }: Props) {
 
 export default function EMRForm({ data, update, assist, live }: Props) {
   const hasComplaints = !!data.complaints.trim();
+  const mediaRef: MediaIntakeRef = useRef(null);
+  const reportRef: ReportIntakeRef = useRef(null);
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-5 pt-4 pb-32">
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-5 xl:items-start">
@@ -68,8 +72,12 @@ export default function EMRForm({ data, update, assist, live }: Props) {
               )
             }
           />
-          <SectionClinicalMedia data={data} update={update} />
-          <SectionPatientReports data={data} update={update} />
+          {/* Keyed by patient so a phone session or clip never carries over to the next patient. */}
+          <Fragment key={data.id}>
+          <PhoneConnect images={data.images} mediaRef={mediaRef} reportRef={reportRef} />
+          <SectionClinicalMedia data={data} update={update} intakeRef={mediaRef} />
+          <SectionPatientReports data={data} update={update} intakeRef={reportRef} />
+          </Fragment>
           {live && <LiveClinicalPanel live={live} />}
           <SectionDiagnosis data={data} update={update} />
           <SectionMedications data={data} update={update} />

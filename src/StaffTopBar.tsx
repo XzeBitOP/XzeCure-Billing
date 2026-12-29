@@ -1,5 +1,6 @@
 import { ClipboardList, LogOut, ReceiptText, Stethoscope } from "lucide-react";
 import { LOGO_URL } from "./constants";
+import { FolderSetting } from "./components/OfflineFolder";
 
 export type StaffSection = "billing" | "consultation" | "camp";
 
@@ -55,6 +56,7 @@ export default function StaffTopBar({
         </nav>
 
         <div className="ml-auto flex items-center gap-2 min-w-0">
+          <FolderSetting />
           <span className="hidden md:block text-xs text-white/90 truncate max-w-[220px]" title={username || undefined}>
             {username}
           </span>

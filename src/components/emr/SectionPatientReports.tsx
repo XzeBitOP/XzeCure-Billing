@@ -3,9 +3,10 @@ import { FileText, Loader2, Paperclip, RefreshCw, Trash2 } from 'lucide-react';
 import type { PrescriptionData, ReportAttachment } from './types';
 import { Card, textareaCls } from './ui';
 import { extractReportPdf, isPdfFile, MAX_REPORTS, ReportPdfError, type ExtractedReport } from '../../utils/pdfReportExtractor';
-import { requestReportSummary } from '../../lib/reportSummaryClient';
+import { extractReportImage, requestReportSummary } from '../../lib/reportSummaryClient';
+import type { ReportIntakeRef } from './phoneIntake';
 
-type Props = { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void };
+type Props = { data: PrescriptionData; update: (data: Partial<PrescriptionData>) => void; intakeRef?: ReportIntakeRef };
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -28,8 +29,12 @@ function pageBadge(r: ReportAttachment): string {
  * "Patient Reports (PDFs)": attach several report PDFs. Each is read in the browser, identifiers are
  * removed, and AI returns only the important / abnormal findings, which the doctor can edit.
  */
-export default function SectionPatientReports({ data, update }: Props) {
+export default function SectionPatientReports({ data, update, intakeRef }: Props) {
   const [notice, setNotice] = useState('');
+  // On-screen previews of report photos. Never put into the form data or the printed record.
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const thumbsRef = useRef<string[]>([]);
+  useEffect(() => () => thumbsRef.current.forEach((u) => URL.revokeObjectURL(u)), []);
   const dataRef = useRef(data);
   dataRef.current = data;
   // The reports list is owned here and mirrored to the record. Async steps (extract, AI reply) can finish
@@ -95,7 +100,7 @@ export default function SectionPatientReports({ data, update }: Props) {
     patch(id, { status: 'extracting', error: '' });
     try {
       const d = dataRef.current;
-      const extracted = await extractReportPdf(file, {
+      const extracted = file.type.startsWith('image/') ? await extractReportImage(file) : await extractReportPdf(file, {
         name: d.patient.name,
         phone: d.patient.mobile,
         address: d.patient.address,
@@ -112,7 +117,11 @@ export default function SectionPatientReports({ data, update }: Props) {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (!files.length) return;
-    const pdfs = files.filter(isPdfFile);
+    addFiles(files);
+  };
+
+  const addFiles = (files: File[], fromPhone = false) => {
+    const pdfs = fromPhone ? files : files.filter(isPdfFile);
     const skipped = files.length - pdfs.length;
     const room = Math.max(0, MAX_REPORTS - reportsRef.current.length);
     const take = pdfs.slice(0, room);
@@ -123,7 +132,7 @@ export default function SectionPatientReports({ data, update }: Props) {
     if (!take.length) return;
     const added: ReportAttachment[] = take.map((f) => ({
       id: newId(),
-      fileName: f.name.replace(/\.pdf$/i, ''),
+      fileName: f.name.replace(/\.(pdf|jpe?g|png|webp)$/i, ''),
       pageCount: 0,
       status: 'extracting',
       condensed: false,
@@ -134,12 +143,26 @@ export default function SectionPatientReports({ data, update }: Props) {
       include: true,
     }));
     take.forEach((f, i) => (filesRef.current[added[i].id] = f));
+    take.forEach((f, i) => {
+      if (!f.type.startsWith('image/')) return;
+      const u = URL.createObjectURL(f);
+      thumbsRef.current.push(u);
+      setThumbs((t) => ({ ...t, [added[i].id]: u }));
+    });
     commit([...reportsRef.current, ...added]);
     // One report at a time keeps requests comfortably inside the free AI quota.
     added.forEach((r, i) => {
       queue.current = queue.current.then(() => processFile(r.id, take[i])).catch(() => undefined);
     });
   };
+
+  if (intakeRef) {
+    intakeRef.current = (file) => {
+      if (reportsRef.current.length >= MAX_REPORTS) return { ok: false, full: true, error: 'Up to ' + MAX_REPORTS + ' reports per patient.' };
+      addFiles([file], true);
+      return { ok: true };
+    };
+  }
 
   const retry = (id: string) => {
     const extracted = extractedRef.current[id];
@@ -178,6 +201,7 @@ export default function SectionPatientReports({ data, update }: Props) {
         </label>
         <span className="text-[11px] text-slate-500">Read on this device; patient name, phone and address are removed before AI analysis.</span>
       </div>
+      {reports.some((r) => thumbs[r.id]) && <p className="mt-2 text-xs text-slate-700">Report photos are read by AI as taken, so any name visible in the photo reaches the AI. Cover it before capturing if you prefer.</p>}
       {notice && <p className="mt-2 text-xs text-amber-700">{notice}</p>}
 
       {reports.length > 0 && (
@@ -219,6 +243,11 @@ export default function SectionPatientReports({ data, update }: Props) {
                   </div>
                 </div>
                 {r.reportTitle && r.fileName && r.reportTitle !== r.fileName && <p className="mt-0.5 text-[11px] text-slate-500">{r.fileName}</p>}
+                {thumbs[r.id] && (
+                  <a href={thumbs[r.id]} target="_blank" rel="noreferrer" className="mt-2 inline-block" title="Open full photo">
+                    <img src={thumbs[r.id]} alt="Report photo" className="h-24 w-auto rounded-lg border border-slate-300 object-contain bg-white" />
+                  </a>
+                )}
                 {r.error && <p className="mt-2 text-xs text-red-700">{r.error} You can type the key findings below.</p>}
                 {r.importantFindings.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5" data-testid="report-findings">
